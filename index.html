@@ -6664,6 +6664,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="admin-tab" data-tab="announcementsPanel" data-roles="admin,act-admin">📣 Announcements</button>
       <button class="admin-tab" data-tab="questionAnalyticsPanel" data-roles="admin,act-admin">📉 Question Analytics</button>
       <button class="admin-tab" data-tab="paymentsPanel" data-roles="admin,act-admin">💳 Payments</button>
+      <button class="admin-tab" data-tab="financialPanel" data-roles="admin">💰 Financial</button>
       <button class="admin-tab" data-tab="retakesPanel" data-roles="admin,act-admin">🔁 Retakes</button>
       <button class="admin-tab" data-tab="plansPanel" data-roles="admin,assistant,act-admin">📋 Course Plans</button>
       <button class="admin-tab" data-tab="booksPanel" data-roles="admin,act-admin">📕 Books</button>
@@ -7684,6 +7685,51 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <div id="weeklyUpdatesListWrap">
         <div class="admin-empty">Loading…</div>
       </div>
+    </div>
+
+    <div class="admin-panel" id="financialPanel">
+      <div class="admin-note">Money in from students (every confirmed payment) and money out to assistants. Record each salary payment below when you pay it.</div>
+      <div class="fin-toolbar">
+        <select id="finMonth" aria-label="Show month"><option value="">All time</option></select>
+        <button type="button" class="btn btn-ghost" id="finRefresh">Refresh</button>
+      </div>
+      <div class="fin-cards" id="finCards"></div>
+
+      <div class="hw-section-title" style="margin-top:0;">Record a salary payment</div>
+      <div class="exam-editor" style="margin-top:0;">
+        <div class="fin-form">
+          <div class="field-row">
+            <label class="field-label" for="finSalaryAssistant">Assistant</label>
+            <input type="text" id="finSalaryAssistant" list="finAssistantList" placeholder="Name">
+            <datalist id="finAssistantList"></datalist>
+          </div>
+          <div class="field-row">
+            <label class="field-label" for="finSalaryAmount">Amount (EGP)</label>
+            <input type="number" id="finSalaryAmount" min="0" step="1" placeholder="e.g. 3000">
+          </div>
+          <div class="field-row">
+            <label class="field-label" for="finSalaryDate">Date paid</label>
+            <input type="date" id="finSalaryDate">
+          </div>
+          <div class="field-row">
+            <label class="field-label" for="finSalaryNote">Note (optional)</label>
+            <input type="text" id="finSalaryNote" placeholder="e.g. November, bonus">
+          </div>
+        </div>
+        <div class="editor-actions" style="align-items:center; gap:12px;">
+          <button type="button" class="btn btn-primary" id="finSalarySave">Save salary payment</button>
+          <span class="air-msg" id="finSalaryMsg" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="hw-section-title" style="margin-top:28px;">Salary payments</div>
+      <div class="admin-table-wrap" id="finSalaries"></div>
+
+      <div class="hw-section-title" style="margin-top:28px;">Income by course</div>
+      <div class="admin-table-wrap" id="finByCourse"></div>
+
+      <div class="hw-section-title" style="margin-top:28px;">By month</div>
+      <div class="admin-table-wrap" id="finByMonth"></div>
     </div>
 
     <div class="admin-panel" id="waInboxPanel">
@@ -9313,6 +9359,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       if(tab.dataset.tab === 'announcementsPanel'){ renderAdminAnnouncements(); }
       if(tab.dataset.tab === 'questionAnalyticsPanel'){ renderQuestionAnalytics(); }
       if(tab.dataset.tab === 'paymentsPanel'){ renderAdminPayments(); }
+      if(tab.dataset.tab === 'financialPanel' && typeof renderFinancialPanel === 'function'){ renderFinancialPanel(); }
       if(tab.dataset.tab === 'retakesPanel'){ renderAdminRetakes(); }
       if(tab.dataset.tab === 'plansPanel'){ renderAdminPlans(); }
       if(tab.dataset.tab === 'booksPanel'){ renderAdminBooks(); renderBookExamPicker(null); renderBookCoursePicker(editingBookName); }
@@ -14697,7 +14744,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       summaryWrap.innerHTML = '<div class="admin-empty">No approved students yet.</div>';
     } else {
       const rows = approved.map(s=>{
-        const fee = feeByCourse[s.course];
+        const fee = typeof s.fee === 'number' ? s.fee : feeByCourse[s.course];
         const sum = summarizePaymentsForStudent(payments, s.username, fee);
         const statusHtml = sum.isPaidInFull === null
           ? '<span style="color:var(--muted);">No fee set for their course</span>'
@@ -17869,7 +17916,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     if(!currentStudent) return;
     const [payments, courses] = await Promise.all([fetchAllPayments(), fetchAllCourses()]);
     const myCourse = courses.find(c => c.name === currentStudent.course);
-    const fee = myCourse && typeof myCourse.fee === 'number' ? myCourse.fee : undefined;
+    const fee = typeof currentStudent.fee === 'number' ? currentStudent.fee : (myCourse && typeof myCourse.fee === 'number' ? myCourse.fee : undefined);
     const sum = summarizePaymentsForStudent(payments, currentStudent.username, fee);
 
     const card = document.getElementById('paymentBalanceCard');
@@ -21893,7 +21940,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     const registeredUsername = data.username;
     const registeredCourse = data.course;
     registerForm.reset();
-    await showRegisterPaymentStep(registeredUsername, registeredCourse);
+    // The payment step after registering was removed: the admin records what
+    // the student paid (and what's left) when accepting the account instead.
   });
 
   // The payment step shown right after an account is created: what the
@@ -24353,10 +24401,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           alert('Could not save the new password — check your connection and try again.');
         }
       });
-      tr.querySelector('.accept-btn')?.addEventListener('click', async ()=>{
-        await setStudentStatus(s.username, 'approved');
-        await renderAdminStudents();
-      });
+      tr.querySelector('.accept-btn')?.addEventListener('click', ()=> openAcceptStudentModal(s));
       tr.querySelector('.decline-btn')?.addEventListener('click', async ()=>{
         await setStudentStatus(s.username, 'declined');
         await renderAdminStudents();
@@ -30209,6 +30254,259 @@ function scWire(){
       loadList().then(() => { if(currentPhone) openThread(currentPhone, true); });
       startTimer();
     };
+  })();
+</script>
+
+<style>
+  /* ---------------- ACCEPT STUDENT (paid / remaining) ---------------- */
+  #acceptStudentModal{ z-index:500; }
+  .acc-box{ max-width:440px; width:100%; }
+  .acc-box .field-row{ margin-bottom:14px; }
+  .acc-box input{ width:100%; box-sizing:border-box; }
+  .acc-hint{ font-size:0.82rem; color:var(--muted); margin:-4px 0 14px; }
+  .acc-total{ font-size:0.9rem; margin:4px 0 16px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2); }
+  .acc-actions{ display:flex; gap:10px; justify-content:flex-end; }
+  .acc-err{ color:var(--danger, #e5484d); font-size:0.85rem; min-height:1.2em; margin-bottom:8px; }
+
+  /* ---------------- FINANCIAL ---------------- */
+  .fin-cards{ display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:22px; }
+  .fin-card{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .fin-card span{ display:block; font-size:0.78rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; }
+  .fin-card b{ display:block; font-size:1.45rem; margin-top:6px; }
+  .fin-card small{ display:block; color:var(--muted); font-size:0.78rem; margin-top:4px; }
+  .fin-card.pos b{ color:var(--success); }
+  .fin-card.neg b{ color:var(--danger, #e5484d); }
+  .fin-toolbar{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:18px; }
+  .fin-toolbar select{ min-width:180px; }
+  .fin-form{ display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; align-items:end; }
+  .fin-form .field-row{ margin:0; }
+  .fin-form input{ width:100%; box-sizing:border-box; }
+  .fin-num{ text-align:right; white-space:nowrap; }
+  .admin-table th.fin-num{ text-align:right; }
+  .fin-form input, .fin-toolbar select{ background:var(--ink); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:11px 13px; font:inherit; font-size:0.92rem; color-scheme:dark light; }
+  .fin-toolbar select{ padding:9px 12px; }
+  .fin-form input:focus, .fin-toolbar select:focus{ outline:none; border-color:var(--signal); }
+  .fin-del{ background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:4px 10px; cursor:pointer; font:inherit; font-size:0.8rem; }
+  .fin-del:hover{ color:var(--danger, #e5484d); border-color:var(--danger, #e5484d); }
+</style>
+
+<div class="modal-overlay" id="acceptStudentModal">
+  <div class="modal-box acc-box" role="dialog" aria-modal="true" aria-labelledby="accTitle">
+    <button type="button" class="modal-close" id="accClose" aria-label="Close">×</button>
+    <h3 id="accTitle">Accept student</h3>
+    <p class="acc-hint" id="accSub"></p>
+    <div class="field-row">
+      <label class="field-label" for="accPaid">Paid now (EGP)</label>
+      <input type="number" id="accPaid" min="0" step="1" inputmode="decimal" placeholder="0">
+    </div>
+    <div class="field-row">
+      <label class="field-label" for="accRemaining">Remaining (EGP)</label>
+      <input type="number" id="accRemaining" min="0" step="1" inputmode="decimal" placeholder="0">
+    </div>
+    <div class="field-row">
+      <label class="field-label" for="accNote">Note (optional)</label>
+      <input type="text" id="accNote" placeholder="e.g. cash, first installment">
+    </div>
+    <div class="acc-total" id="accTotal"></div>
+    <div class="acc-err" id="accErr" role="alert"></div>
+    <div class="acc-actions">
+      <button type="button" class="btn btn-ghost" id="accCancel">Cancel</button>
+      <button type="button" class="btn btn-primary" id="accSave">Accept student</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ---------------- ACCEPT STUDENT (paid / remaining) ----------------
+     Accepting a student asks what they paid now and what they still owe.
+     "Paid now" is saved as a confirmed payment (same record as the
+     Payments tab). The student's own fee becomes everything they've paid
+     plus what's remaining, so the Payments tab and their balance show the
+     right amount owed even if it differs from the course fee. */
+  (function(){
+    const $ = (id) => document.getElementById(id);
+    let target = null, alreadyPaid = 0;
+    const num = (v) => { const n = parseFloat(String(v).trim()); return isNaN(n) ? null : n; };
+
+    function updateTotal(){
+      const paid = num($('accPaid').value) || 0, rem = num($('accRemaining').value) || 0;
+      const total = alreadyPaid + paid + rem;
+      $('accTotal').innerHTML = `Total fee for this student: <b>${total.toLocaleString()} EGP</b>` +
+        (alreadyPaid ? `<br><span style="color:var(--muted);">Includes ${alreadyPaid.toLocaleString()} EGP already paid before.</span>` : '');
+    }
+    function close(){ $('acceptStudentModal').classList.remove('open'); target = null; }
+
+    window.openAcceptStudentModal = async function(s){
+      target = s; alreadyPaid = 0;
+      $('accErr').textContent = '';
+      $('accNote').value = '';
+      $('accPaid').value = ''; $('accRemaining').value = '';
+      $('accSub').textContent = `${s.username}${s.course ? ' · ' + s.course : ''}`;
+      $('acceptStudentModal').classList.add('open');
+      try{
+        const [payments, courses] = await Promise.all([fetchAllPayments(), fetchAllCourses()]);
+        alreadyPaid = summarizePaymentsForStudent(payments, s.username).paid || 0;
+        const c = courses.find(x => x.name === s.course);
+        const fee = typeof s.fee === 'number' ? s.fee : (c && typeof c.fee === 'number' ? c.fee : null);
+        if(fee !== null) $('accRemaining').placeholder = String(Math.max(0, fee - alreadyPaid));
+      }catch(e){}
+      updateTotal();
+      setTimeout(() => $('accPaid').focus(), 50);
+    };
+
+    $('accPaid').addEventListener('input', updateTotal);
+    $('accRemaining').addEventListener('input', updateTotal);
+    $('accClose').addEventListener('click', close);
+    $('accCancel').addEventListener('click', close);
+    $('acceptStudentModal').addEventListener('click', (e) => { if(e.target.id === 'acceptStudentModal') close(); });
+
+    $('accSave').addEventListener('click', async () => {
+      if(!target) return;
+      const paidRaw = $('accPaid').value.trim(), remRaw = $('accRemaining').value.trim();
+      const paid = paidRaw === '' ? 0 : num(paidRaw), rem = remRaw === '' ? 0 : num(remRaw);
+      if(paid === null || paid < 0 || rem === null || rem < 0){ $('accErr').textContent = 'Amounts must be numbers (0 or more).'; return; }
+      const btn = $('accSave'); btn.disabled = true; btn.textContent = 'Saving…';
+      try{
+        const username = target.username;
+        if(paid > 0){
+          const ok = await savePayment(generateId('payment'), {
+            username, amount: paid,
+            date: new Date().toISOString().slice(0, 10),
+            note: $('accNote').value.trim() || 'Paid when account was accepted',
+            imageUrl: null, readAmount: null,
+            status: 'confirmed', uploadedBy: 'admin',
+            confirmedBy: getCurrentAnswererIdentity(),
+            ts: new Date().toISOString()
+          });
+          if(!ok) throw new Error('Could not save the payment — check your connection and try again.');
+        }
+        const student = await getStudent(username);
+        if(!student) throw new Error('Could not load this student — try again.');
+        student.status = 'approved';
+        if(paidRaw !== '' || remRaw !== '') student.fee = alreadyPaid + paid + rem;
+        const ok2 = await dbSet('students', studentKey(username), student);
+        if(!ok2) throw new Error('Could not save the student — check your connection and try again.');
+        invalidateDbCache('students'); invalidateDbCache('payments');
+        close();
+        await renderAdminStudents();
+        await refreshDashboardIfSignedInAs(username);
+      }catch(e){
+        $('accErr').textContent = e.message || 'Something went wrong — try again.';
+      }finally{
+        btn.disabled = false; btn.textContent = 'Accept student';
+      }
+    });
+  })();
+
+  /* ---------------- FINANCIAL ----------------
+     Income = confirmed student payments (Payments tab + accept box).
+     Expenses = assistant salary payments recorded here, one by one.
+     Stored in the "expenses" table. Main admin only. */
+  (function(){
+    const $ = (id) => document.getElementById(id);
+    const h = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const money = (n) => `${Math.round(n).toLocaleString()} EGP`;
+    const monthOf = (d) => String(d || '').slice(0, 7);
+    const monthLabel = (m) => { if(!m) return 'No date'; const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
+    let wired = false;
+
+    async function fetchExpenses(){
+      const rows = await dbGetAll('expenses');
+      return rows.filter(r => r && typeof r.amount === 'number').sort((a, b) => String(b.date).localeCompare(String(a.date)) || new Date(b.ts) - new Date(a.ts));
+    }
+
+    async function render(){
+      const [payments, students, courses, expenses, assistants] = await Promise.all([
+        fetchAllPayments(), fetchStudentsForCurrentAdmin(), fetchAllCourses(), fetchExpenses(), fetchAllAssistantAccounts().catch(() => [])
+      ]);
+
+      // assistant suggestions for the salary form
+      $('finAssistantList').innerHTML = assistants.map(a => `<option value="${h(a.username || a.name || '')}">`).join('');
+
+      const courseOf = {}; students.forEach(s => { courseOf[(s.username || '').trim().toLowerCase()] = s.course || 'No course'; });
+      const income = payments.filter(p => !p._index && !p._settings && p.status === 'confirmed' && typeof p.amount === 'number')
+        .map(p => ({ amount: p.amount, month: monthOf(p.date || p.ts), course: courseOf[(p.username || '').trim().toLowerCase()] || 'Unknown / deleted student' }));
+
+      // month filter
+      const months = [...new Set([...income.map(i => i.month), ...expenses.map(e => monthOf(e.date))].filter(Boolean))].sort().reverse();
+      const sel = $('finMonth'); const keep = sel.value;
+      sel.innerHTML = '<option value="">All time</option>' + months.map(m => `<option value="${m}">${monthLabel(m)}</option>`).join('');
+      sel.value = months.includes(keep) ? keep : '';
+      const m = sel.value;
+      const inc = m ? income.filter(i => i.month === m) : income;
+      const exp = m ? expenses.filter(e => monthOf(e.date) === m) : expenses;
+
+      const incTotal = inc.reduce((s, i) => s + i.amount, 0);
+      const expTotal = exp.reduce((s, e) => s + e.amount, 0);
+      const net = incTotal - expTotal;
+
+      // still owed (all time)
+      const feeByCourse = {}; courses.forEach(c => { if(typeof c.fee === 'number') feeByCourse[c.name] = c.fee; });
+      let owed = 0; const owedByCourse = {};
+      students.filter(s => s.status === 'approved').forEach(s => {
+        const fee = typeof s.fee === 'number' ? s.fee : feeByCourse[s.course];
+        const o = summarizePaymentsForStudent(payments, s.username, fee).owed || 0;
+        owed += o; const k = s.course || 'No course'; owedByCourse[k] = (owedByCourse[k] || 0) + o;
+      });
+
+      $('finCards').innerHTML = `
+        <div class="fin-card pos"><span>Income${m ? '' : ' (all time)'}</span><b>${money(incTotal)}</b><small>${inc.length} payment${inc.length === 1 ? '' : 's'} from students</small></div>
+        <div class="fin-card neg"><span>Assistant salaries</span><b>${money(expTotal)}</b><small>${exp.length} salary payment${exp.length === 1 ? '' : 's'}</small></div>
+        <div class="fin-card ${net >= 0 ? 'pos' : 'neg'}"><span>Net (income − salaries)</span><b>${money(net)}</b><small>${m ? monthLabel(m) : 'All time'}</small></div>
+        <div class="fin-card"><span>Still owed by students</span><b>${money(owed)}</b><small>All time, approved students</small></div>`;
+
+      // income by course
+      const byCourse = {}; inc.forEach(i => { byCourse[i.course] = (byCourse[i.course] || 0) + i.amount; });
+      const courseNames = [...new Set([...Object.keys(byCourse), ...Object.keys(owedByCourse)])].sort();
+      $('finByCourse').innerHTML = courseNames.length ? `<table class="admin-table"><thead><tr><th>Course</th><th class="fin-num">Collected${m ? ' (' + h(monthLabel(m)) + ')' : ''}</th><th class="fin-num">Still owed</th></tr></thead><tbody>
+        ${courseNames.map(c => `<tr><td>${h(c)}</td><td class="fin-num">${money(byCourse[c] || 0)}</td><td class="fin-num">${money(owedByCourse[c] || 0)}</td></tr>`).join('')}
+        </tbody></table>` : '<div class="admin-empty">No payments yet.</div>';
+
+      // by month
+      const monthRows = (m ? [m] : months).map(mm => {
+        const i = income.filter(x => x.month === mm).reduce((s, x) => s + x.amount, 0);
+        const e = expenses.filter(x => monthOf(x.date) === mm).reduce((s, x) => s + x.amount, 0);
+        return `<tr><td>${h(monthLabel(mm))}</td><td class="fin-num">${money(i)}</td><td class="fin-num">${money(e)}</td><td class="fin-num" style="color:${i - e >= 0 ? 'var(--success)' : 'var(--danger, #e5484d)'}">${money(i - e)}</td></tr>`;
+      }).join('');
+      $('finByMonth').innerHTML = monthRows ? `<table class="admin-table"><thead><tr><th>Month</th><th class="fin-num">Income</th><th class="fin-num">Salaries</th><th class="fin-num">Net</th></tr></thead><tbody>${monthRows}</tbody></table>` : '<div class="admin-empty">Nothing recorded yet.</div>';
+
+      // salaries list
+      $('finSalaries').innerHTML = exp.length ? `<table class="admin-table"><thead><tr><th>Date</th><th>Assistant</th><th>Note</th><th class="fin-num">Amount</th><th></th></tr></thead><tbody>
+        ${exp.map(e => `<tr><td>${h(e.date || '')}</td><td>${h(e.assistant || '')}</td><td>${h(e.note || '')}</td><td class="fin-num">${money(e.amount)}</td><td><button type="button" class="fin-del" data-id="${h(e.id)}">Delete</button></td></tr>`).join('')}
+        </tbody></table>` : `<div class="admin-empty">No salaries recorded${m ? ' this month' : ''}.</div>`;
+      $('finSalaries').querySelectorAll('.fin-del').forEach(b => b.addEventListener('click', async () => {
+        const row = exp.find(e => e.id === b.dataset.id);
+        if(!row || !confirm(`Delete the ${money(row.amount)} salary payment to ${row.assistant}?`)) return;
+        await dbDelete('expenses', row.id); invalidateDbCache('expenses'); render();
+      }));
+    }
+
+    function wire(){
+      if(wired) return; wired = true;
+      $('finSalaryDate').value = new Date().toISOString().slice(0, 10);
+      $('finMonth').addEventListener('change', render);
+      $('finRefresh').addEventListener('click', () => { invalidateDbCache('payments'); invalidateDbCache('expenses'); invalidateDbCache('students'); render(); });
+      $('finSalarySave').addEventListener('click', async () => {
+        const assistant = $('finSalaryAssistant').value.trim();
+        const amount = parseFloat($('finSalaryAmount').value);
+        const date = $('finSalaryDate').value || new Date().toISOString().slice(0, 10);
+        const msg = $('finSalaryMsg');
+        if(!assistant){ msg.textContent = 'Write the assistant\'s name.'; return; }
+        if(isNaN(amount) || amount <= 0){ msg.textContent = 'Enter the amount paid.'; return; }
+        const btn = $('finSalarySave'); btn.disabled = true; msg.textContent = 'Saving…';
+        const id = generateId('salary');
+        const ok = await dbSet('expenses', id, { id, kind: 'salary', assistant, amount, date, note: $('finSalaryNote').value.trim() || null, ts: new Date().toISOString() });
+        btn.disabled = false;
+        if(!ok){ msg.textContent = 'Could not save — check your connection and try again.'; return; }
+        msg.textContent = 'Saved ✓';
+        $('finSalaryAmount').value = ''; $('finSalaryNote').value = '';
+        invalidateDbCache('expenses');
+        setTimeout(() => { msg.textContent = ''; }, 3000);
+        render();
+      });
+    }
+
+    window.renderFinancialPanel = function(){ wire(); render(); };
   })();
 </script>
 
