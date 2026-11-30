@@ -7690,7 +7690,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     <div class="admin-panel" id="financialPanel">
       <div class="admin-note">Money in from students (every confirmed payment) and money out to assistants. Record each salary payment below when you pay it.</div>
       <div class="fin-toolbar">
-        <select id="finMonth" aria-label="Show month"><option value="">All time</option></select>
+        <select id="finCourse" aria-label="Show course"><option value="">All courses</option></select>
+        <select id="finMonth" aria-label="Show month"><option value="">All months</option></select>
         <button type="button" class="btn btn-ghost" id="finRefresh">Refresh</button>
       </div>
       <div class="fin-cards" id="finCards"></div>
@@ -7702,6 +7703,10 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
             <label class="field-label" for="finSalaryAssistant">Assistant</label>
             <input type="text" id="finSalaryAssistant" list="finAssistantList" placeholder="Name">
             <datalist id="finAssistantList"></datalist>
+          </div>
+          <div class="field-row">
+            <label class="field-label" for="finSalaryCourse">Course</label>
+            <select id="finSalaryCourse"><option value="">General (all courses)</option></select>
           </div>
           <div class="field-row">
             <label class="field-label" for="finSalaryAmount">Amount (EGP)</label>
@@ -7725,7 +7730,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <div class="hw-section-title" style="margin-top:28px;">Salary payments</div>
       <div class="admin-table-wrap" id="finSalaries"></div>
 
-      <div class="hw-section-title" style="margin-top:28px;">Income by course</div>
+      <div class="hw-section-title" style="margin-top:28px;">Each course</div>
       <div class="admin-table-wrap" id="finByCourse"></div>
 
       <div class="hw-section-title" style="margin-top:28px;">By month</div>
@@ -30280,12 +30285,12 @@ function scWire(){
   .fin-toolbar select{ min-width:180px; }
   .fin-form{ display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; align-items:end; }
   .fin-form .field-row{ margin:0; }
-  .fin-form input{ width:100%; box-sizing:border-box; }
+  .fin-form input, .fin-form select{ width:100%; box-sizing:border-box; }
   .fin-num{ text-align:right; white-space:nowrap; }
   .admin-table th.fin-num{ text-align:right; }
-  .fin-form input, .fin-toolbar select{ background:var(--ink); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:11px 13px; font:inherit; font-size:0.92rem; color-scheme:dark light; }
+  .fin-form input, .fin-form select, .fin-toolbar select{ background:var(--ink); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:11px 13px; font:inherit; font-size:0.92rem; color-scheme:dark light; }
   .fin-toolbar select{ padding:9px 12px; }
-  .fin-form input:focus, .fin-toolbar select:focus{ outline:none; border-color:var(--signal); }
+  .fin-form input:focus, .fin-form select:focus, .fin-toolbar select:focus{ outline:none; border-color:var(--signal); }
   .fin-del{ background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:4px 10px; cursor:pointer; font:inherit; font-size:0.8rem; }
   .fin-del:hover{ color:var(--danger, #e5484d); border-color:var(--danger, #e5484d); }
 </style>
@@ -30423,57 +30428,80 @@ function scWire(){
       // assistant suggestions for the salary form
       $('finAssistantList').innerHTML = assistants.map(a => `<option value="${h(a.username || a.name || '')}">`).join('');
 
+      const GENERAL = 'General (all courses)';
       const courseOf = {}; students.forEach(s => { courseOf[(s.username || '').trim().toLowerCase()] = s.course || 'No course'; });
       const income = payments.filter(p => !p._index && !p._settings && p.status === 'confirmed' && typeof p.amount === 'number')
         .map(p => ({ amount: p.amount, month: monthOf(p.date || p.ts), course: courseOf[(p.username || '').trim().toLowerCase()] || 'Unknown / deleted student' }));
+      const salaries = expenses.map(e => ({ ...e, course: e.course || GENERAL, month: monthOf(e.date) }));
 
-      // month filter
-      const months = [...new Set([...income.map(i => i.month), ...expenses.map(e => monthOf(e.date))].filter(Boolean))].sort().reverse();
-      const sel = $('finMonth'); const keep = sel.value;
-      sel.innerHTML = '<option value="">All time</option>' + months.map(m => `<option value="${m}">${monthLabel(m)}</option>`).join('');
-      sel.value = months.includes(keep) ? keep : '';
-      const m = sel.value;
-      const inc = m ? income.filter(i => i.month === m) : income;
-      const exp = m ? expenses.filter(e => monthOf(e.date) === m) : expenses;
+      // still owed, per course
+      const feeByCourse = {}; courses.forEach(c => { if(typeof c.fee === 'number') feeByCourse[c.name] = c.fee; });
+      const owedByCourse = {};
+      students.filter(s => s.status === 'approved').forEach(s => {
+        const fee = typeof s.fee === 'number' ? s.fee : feeByCourse[s.course];
+        const o = summarizePaymentsForStudent(payments, s.username, fee).owed || 0;
+        const k = s.course || 'No course'; owedByCourse[k] = (owedByCourse[k] || 0) + o;
+      });
+
+      // course list (courses you created + any course that has money on it)
+      const allCourses = [...new Set([...courses.map(c => c.name), ...income.map(i => i.course), ...Object.keys(owedByCourse),
+        ...salaries.map(e => e.course).filter(c => c !== GENERAL)].filter(Boolean))].sort();
+      const cSel = $('finCourse'), keepC = cSel.value;
+      cSel.innerHTML = '<option value="">All courses</option>' + allCourses.map(c => `<option value="${h(c)}">${h(c)}</option>`).join('');
+      cSel.value = allCourses.includes(keepC) ? keepC : '';
+      const sc = $('finSalaryCourse'), keepS = sc.value;
+      sc.innerHTML = `<option value="">${GENERAL}</option>` + courses.map(c => `<option value="${h(c.name)}">${h(c.name)}</option>`).join('');
+      sc.value = courses.some(c => c.name === keepS) ? keepS : (cSel.value && courses.some(c => c.name === cSel.value) ? cSel.value : '');
+      const course = cSel.value;
+
+      // month filter (inside the chosen course)
+      const incC = course ? income.filter(i => i.course === course) : income;
+      const salC = course ? salaries.filter(e => e.course === course) : salaries;
+      const months = [...new Set([...incC.map(i => i.month), ...salC.map(e => e.month)].filter(Boolean))].sort().reverse();
+      const mSel = $('finMonth'), keepM = mSel.value;
+      mSel.innerHTML = '<option value="">All months</option>' + months.map(m => `<option value="${m}">${monthLabel(m)}</option>`).join('');
+      mSel.value = months.includes(keepM) ? keepM : '';
+      const m = mSel.value;
+      const inc = m ? incC.filter(i => i.month === m) : incC;
+      const exp = m ? salC.filter(e => e.month === m) : salC;
 
       const incTotal = inc.reduce((s, i) => s + i.amount, 0);
       const expTotal = exp.reduce((s, e) => s + e.amount, 0);
       const net = incTotal - expTotal;
-
-      // still owed (all time)
-      const feeByCourse = {}; courses.forEach(c => { if(typeof c.fee === 'number') feeByCourse[c.name] = c.fee; });
-      let owed = 0; const owedByCourse = {};
-      students.filter(s => s.status === 'approved').forEach(s => {
-        const fee = typeof s.fee === 'number' ? s.fee : feeByCourse[s.course];
-        const o = summarizePaymentsForStudent(payments, s.username, fee).owed || 0;
-        owed += o; const k = s.course || 'No course'; owedByCourse[k] = (owedByCourse[k] || 0) + o;
-      });
+      const owed = course ? (owedByCourse[course] || 0) : Object.values(owedByCourse).reduce((a, b) => a + b, 0);
+      const scope = [course || 'All courses', m ? monthLabel(m) : 'all months'].join(' · ');
 
       $('finCards').innerHTML = `
-        <div class="fin-card pos"><span>Income${m ? '' : ' (all time)'}</span><b>${money(incTotal)}</b><small>${inc.length} payment${inc.length === 1 ? '' : 's'} from students</small></div>
-        <div class="fin-card neg"><span>Assistant salaries</span><b>${money(expTotal)}</b><small>${exp.length} salary payment${exp.length === 1 ? '' : 's'}</small></div>
-        <div class="fin-card ${net >= 0 ? 'pos' : 'neg'}"><span>Net (income − salaries)</span><b>${money(net)}</b><small>${m ? monthLabel(m) : 'All time'}</small></div>
-        <div class="fin-card"><span>Still owed by students</span><b>${money(owed)}</b><small>All time, approved students</small></div>`;
+        <div class="fin-card pos"><span>Income</span><b>${money(incTotal)}</b><small>${inc.length} payment${inc.length === 1 ? '' : 's'} · ${h(scope)}</small></div>
+        <div class="fin-card neg"><span>Assistant salaries</span><b>${money(expTotal)}</b><small>${exp.length} salary payment${exp.length === 1 ? '' : 's'}${course ? ' for this course' : ''}</small></div>
+        <div class="fin-card ${net >= 0 ? 'pos' : 'neg'}"><span>Net (income − salaries)</span><b>${money(net)}</b><small>${h(scope)}</small></div>
+        <div class="fin-card"><span>Still owed by students</span><b>${money(owed)}</b><small>${h(course || 'All courses')}</small></div>`;
 
-      // income by course
-      const byCourse = {}; inc.forEach(i => { byCourse[i.course] = (byCourse[i.course] || 0) + i.amount; });
-      const courseNames = [...new Set([...Object.keys(byCourse), ...Object.keys(owedByCourse)])].sort();
-      $('finByCourse').innerHTML = courseNames.length ? `<table class="admin-table"><thead><tr><th>Course</th><th class="fin-num">Collected${m ? ' (' + h(monthLabel(m)) + ')' : ''}</th><th class="fin-num">Still owed</th></tr></thead><tbody>
-        ${courseNames.map(c => `<tr><td>${h(c)}</td><td class="fin-num">${money(byCourse[c] || 0)}</td><td class="fin-num">${money(owedByCourse[c] || 0)}</td></tr>`).join('')}
-        </tbody></table>` : '<div class="admin-empty">No payments yet.</div>';
+      // each course: income, salaries, net, still owed (respects the month filter)
+      const rowsFor = (list) => list.map(c => {
+        const i = income.filter(x => x.course === c && (!m || x.month === m)).reduce((a, x) => a + x.amount, 0);
+        const e = salaries.filter(x => x.course === c && (!m || x.month === m)).reduce((a, x) => a + x.amount, 0);
+        return { c, i, e, n: i - e, o: owedByCourse[c] || 0 };
+      });
+      const courseRows = rowsFor(course ? [course] : allCourses);
+      const general = salaries.filter(x => x.course === GENERAL && (!m || x.month === m)).reduce((a, x) => a + x.amount, 0);
+      if(!course && general) courseRows.push({ c: GENERAL, i: 0, e: general, n: -general, o: 0 });
+      $('finByCourse').innerHTML = courseRows.length ? `<table class="admin-table"><thead><tr><th>Course</th><th class="fin-num">Income</th><th class="fin-num">Salaries</th><th class="fin-num">Net</th><th class="fin-num">Still owed</th></tr></thead><tbody>
+        ${courseRows.map(r => `<tr><td>${h(r.c)}</td><td class="fin-num">${money(r.i)}</td><td class="fin-num">${money(r.e)}</td><td class="fin-num" style="color:${r.n >= 0 ? 'var(--success)' : 'var(--danger, #e5484d)'}">${money(r.n)}</td><td class="fin-num">${money(r.o)}</td></tr>`).join('')}
+        </tbody></table>` : '<div class="admin-empty">No courses yet.</div>';
 
-      // by month
+      // by month (for the chosen course)
       const monthRows = (m ? [m] : months).map(mm => {
-        const i = income.filter(x => x.month === mm).reduce((s, x) => s + x.amount, 0);
-        const e = expenses.filter(x => monthOf(x.date) === mm).reduce((s, x) => s + x.amount, 0);
+        const i = incC.filter(x => x.month === mm).reduce((s, x) => s + x.amount, 0);
+        const e = salC.filter(x => x.month === mm).reduce((s, x) => s + x.amount, 0);
         return `<tr><td>${h(monthLabel(mm))}</td><td class="fin-num">${money(i)}</td><td class="fin-num">${money(e)}</td><td class="fin-num" style="color:${i - e >= 0 ? 'var(--success)' : 'var(--danger, #e5484d)'}">${money(i - e)}</td></tr>`;
       }).join('');
       $('finByMonth').innerHTML = monthRows ? `<table class="admin-table"><thead><tr><th>Month</th><th class="fin-num">Income</th><th class="fin-num">Salaries</th><th class="fin-num">Net</th></tr></thead><tbody>${monthRows}</tbody></table>` : '<div class="admin-empty">Nothing recorded yet.</div>';
 
       // salaries list
-      $('finSalaries').innerHTML = exp.length ? `<table class="admin-table"><thead><tr><th>Date</th><th>Assistant</th><th>Note</th><th class="fin-num">Amount</th><th></th></tr></thead><tbody>
-        ${exp.map(e => `<tr><td>${h(e.date || '')}</td><td>${h(e.assistant || '')}</td><td>${h(e.note || '')}</td><td class="fin-num">${money(e.amount)}</td><td><button type="button" class="fin-del" data-id="${h(e.id)}">Delete</button></td></tr>`).join('')}
-        </tbody></table>` : `<div class="admin-empty">No salaries recorded${m ? ' this month' : ''}.</div>`;
+      $('finSalaries').innerHTML = exp.length ? `<table class="admin-table"><thead><tr><th>Date</th><th>Assistant</th><th>Course</th><th>Note</th><th class="fin-num">Amount</th><th></th></tr></thead><tbody>
+        ${exp.map(e => `<tr><td>${h(e.date || '')}</td><td>${h(e.assistant || '')}</td><td>${h(e.course)}</td><td>${h(e.note || '')}</td><td class="fin-num">${money(e.amount)}</td><td><button type="button" class="fin-del" data-id="${h(e.id)}">Delete</button></td></tr>`).join('')}
+        </tbody></table>` : `<div class="admin-empty">No salaries recorded${course ? ' for this course' : ''}${m ? ' this month' : ''}.</div>`;
       $('finSalaries').querySelectorAll('.fin-del').forEach(b => b.addEventListener('click', async () => {
         const row = exp.find(e => e.id === b.dataset.id);
         if(!row || !confirm(`Delete the ${money(row.amount)} salary payment to ${row.assistant}?`)) return;
@@ -30485,6 +30513,7 @@ function scWire(){
       if(wired) return; wired = true;
       $('finSalaryDate').value = new Date().toISOString().slice(0, 10);
       $('finMonth').addEventListener('change', render);
+      $('finCourse').addEventListener('change', () => { $('finMonth').value = ''; render(); });
       $('finRefresh').addEventListener('click', () => { invalidateDbCache('payments'); invalidateDbCache('expenses'); invalidateDbCache('students'); render(); });
       $('finSalarySave').addEventListener('click', async () => {
         const assistant = $('finSalaryAssistant').value.trim();
@@ -30495,7 +30524,7 @@ function scWire(){
         if(isNaN(amount) || amount <= 0){ msg.textContent = 'Enter the amount paid.'; return; }
         const btn = $('finSalarySave'); btn.disabled = true; msg.textContent = 'Saving…';
         const id = generateId('salary');
-        const ok = await dbSet('expenses', id, { id, kind: 'salary', assistant, amount, date, note: $('finSalaryNote').value.trim() || null, ts: new Date().toISOString() });
+        const ok = await dbSet('expenses', id, { id, kind: 'salary', assistant, amount, date, course: $('finSalaryCourse').value || null, note: $('finSalaryNote').value.trim() || null, ts: new Date().toISOString() });
         btn.disabled = false;
         if(!ok){ msg.textContent = 'Could not save — check your connection and try again.'; return; }
         msg.textContent = 'Saved ✓';
