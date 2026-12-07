@@ -4753,7 +4753,7 @@
           <button class="dash-tab-btn" data-dashtab="tabPlanner">🧠 Study Planner</button>
           <button class="dash-tab-btn" data-dashtab="tabRecordings">🎬 Recordings</button>
           <button class="dash-tab-btn" data-dashtab="tabSessionPdfs">📄 Session PDFs</button>
-          <button class="dash-tab-btn" data-dashtab="tabBooking">📅 Book a session</button>
+          <button class="dash-tab-btn" data-dashtab="tabZoomChat">💬 Zoom Chatting</button>
           <button class="dash-tab-btn" data-dashtab="tabWeakPoints">🎯 Weak Points</button>
           <button class="dash-tab-btn" data-dashtab="tabPayments">💳 My Payments</button>
           <button class="dash-tab-btn" data-dashtab="tabCompetition" id="competitionTabBtn" style="display:none;">⭐ Champions League</button>
@@ -4999,6 +4999,12 @@
           <div class="hw-section-title" style="margin-top:0;">📅 Book a session</div>
           <div class="admin-note" style="margin-bottom:20px;">Pick a free time with one of our session assistants. Private sessions are just you — write what you want to work on so they can prepare. Group sessions have a topic and a few seats.</div>
           <div id="bookingWrap"><div class="admin-empty">Loading…</div></div>
+        </div>
+
+        <div class="dash-tab-panel" id="tabZoomChat">
+          <div class="hw-section-title" style="margin-top:0;">💬 Zoom Chatting</div>
+          <div class="admin-note" style="margin-bottom:20px;">Practise a lesson with friends from your course — or from any course. Start a room for a lesson, or press <b>Attend</b> on one. In the room's chat you agree on the best time together, then someone posts the Zoom link and everyone gets a <b>Join Zoom</b> button.</div>
+          <div id="zoomChatWrap"><div class="admin-empty">Loading…</div></div>
         </div>
 
         <div class="dash-tab-panel" id="tabPayments">
@@ -6273,6 +6279,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="cd-tab" data-cd="calls" role="tab">📞 Parent calls</button>
       <button class="cd-tab" data-cd="plink" role="tab">👪 Parent link</button>
       <button class="cd-tab" data-cd="tasks" role="tab">🗒️ Tasks <span class="cd-badge" id="cdTaskBadge" hidden></span></button>
+      <button class="cd-tab" data-cd="zoom" role="tab">🎥 Zoom Chatting</button>
     </div>
     <div class="cd-panel active" id="cdToday"></div>
     <div class="cd-panel" id="cdTrack"></div>
@@ -6286,6 +6293,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     <div class="cd-panel" id="cdHomework"></div>
     <div class="cd-panel" id="cdCalls"></div>
     <div class="cd-panel" id="cdTasks"></div>
+    <div class="cd-panel" id="cdZoom"></div>
   </div>
 </div>
 
@@ -6702,6 +6710,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="admin-tab" data-tab="weeklyUpdatesPanel" data-roles="admin,assistant,act-admin">Weekly Updates</button>
       <button class="admin-tab" data-tab="aiReportsPanel" data-roles="admin">🤖 AI &amp; Parent Reports</button>
       <button class="admin-tab" data-tab="waInboxPanel" data-roles="admin">💬 WhatsApp Inbox</button>
+      <button class="admin-tab" data-tab="zoomChatPanel" data-roles="admin,act-admin">🎥 Zoom Chatting</button>
     </div>
 
     <div class="admin-panel active" id="adminOverviewPanel">
@@ -7758,6 +7767,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <div class="hw-section-title" style="margin-top:28px;">By month</div>
       <div class="admin-table-wrap" id="finByMonth"></div>
     </div>
+
+    <div class="admin-panel" id="zoomChatPanel"><div id="zoomChatStaffWrap"></div></div>
 
     <div class="admin-panel" id="waInboxPanel">
       <div class="admin-note">Messages parents send to your WhatsApp bot number, and what the bot or you replied. You can answer a parent for free within <b>24 hours</b> of their last message.</div>
@@ -9400,6 +9411,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       if(tab.dataset.tab === 'weeklyUpdatesPanel'){ renderWeeklyUpdates(); }
       if(tab.dataset.tab === 'aiReportsPanel' && typeof renderAiReportsPanel === 'function'){ renderAiReportsPanel(); }
       if(tab.dataset.tab === 'waInboxPanel' && typeof waInboxOpen === 'function'){ waInboxOpen(); }
+      if(tab.dataset.tab === 'zoomChatPanel' && typeof renderZoomChattingStaff === 'function'){ renderZoomChattingStaff('zoomChatStaffWrap'); }
     });
   });
 
@@ -22244,6 +22256,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       if(btn.dataset.dashtab === 'tabWeakPoints') renderWeakPointsPage();
       if(btn.dataset.dashtab === 'tabRecordings') renderRecordingsPage();
       if(btn.dataset.dashtab === 'tabBooking' && typeof renderStudentBooking === 'function') renderStudentBooking();
+      if(btn.dataset.dashtab === 'tabZoomChat' && typeof renderZoomChatting === 'function') renderZoomChatting();
       if(btn.dataset.dashtab === 'tabAssistantChat') renderAssistantChatList();
       if(btn.dataset.dashtab === 'tabGraph' && typeof drawGraph === 'function') drawGraph();
       if(btn.dataset.dashtab === 'tabPlanner') renderStudyPlanner();
@@ -25578,13 +25591,13 @@ $$);`;
   function cdShow(tab){
     cdTab = tab;
     document.querySelectorAll('#coordDesk .cd-tab').forEach(t => { const on = t.dataset.cd === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); });
-    const ids = { today: 'cdToday', hwd: 'cdHwd', plink: 'cdPlink', track: 'cdTrack', students: 'cdStudents', schedule: 'cdSchedule', attendance: 'cdAttendance', marks: 'cdMarks', hwall: 'cdHwAll', homework: 'cdHomework', calls: 'cdCalls', tasks: 'cdTasks' };
+    const ids = { today: 'cdToday', hwd: 'cdHwd', plink: 'cdPlink', track: 'cdTrack', students: 'cdStudents', schedule: 'cdSchedule', attendance: 'cdAttendance', marks: 'cdMarks', hwall: 'cdHwAll', homework: 'cdHomework', calls: 'cdCalls', tasks: 'cdTasks', zoom: 'cdZoom' };
     Object.entries(ids).forEach(([k, id]) => document.getElementById(id).classList.toggle('active', k === tab));
     cdUpdateTaskBadge();
     if(!cdData) return;
     cdUpdateDue();
     ({ today: cdRenderToday, plink: ()=> cdRenderParentLinks(), hwd: ()=> qRenderAsdHomework(document.getElementById('cdHwd'), true), track: cdRenderTrack, students: cdRenderStudents, schedule: cdRenderSchedule, attendance: cdRenderAttendance, marks: cdRenderMarks,
-       hwall: cdRenderHwAll, homework: cdRenderHomework, calls: cdRenderCalls, tasks: cdRenderTasks })[tab]();
+       hwall: cdRenderHwAll, homework: cdRenderHomework, calls: cdRenderCalls, tasks: cdRenderTasks, zoom: ()=> renderZoomChattingStaff('cdZoom') })[tab]();
   }
 
   function cdUpdateTaskBadge(){
@@ -31169,6 +31182,411 @@ function scWire(){
     $('shClose').addEventListener('click', close);
     $('studentHistoryModal').addEventListener('click', e => { if(e.target.id === 'studentHistoryModal') close(); });
     document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('studentHistoryModal').classList.contains('open')) close(); });
+  })();
+</script>
+
+<style>
+  /* ---------------- 💬 ZOOM CHATTING ---------------- */
+  .zc-top{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  .zc-top .zc-grow{ flex:1 1 auto; }
+  .zc-new{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:18px; display:none; }
+  .zc-new.open{ display:block; }
+  .zc-new .zc-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .zc-new input, .zc-new select, .zc-new textarea, .zc-in{ width:100%; box-sizing:border-box; background:var(--ink); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; font-size:0.9rem; color-scheme:dark light; }
+  .zc-new textarea{ resize:vertical; min-height:60px; }
+  .zc-new .zc-row{ margin-bottom:10px; }
+  .zc-sec{ font-size:0.78rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; margin:18px 0 8px; }
+  .zc-cards{ display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:12px; }
+  .zc-card{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:8px; }
+  .zc-card.mine{ border-color:var(--signal); }
+  .zc-card h4{ margin:0; font-size:1rem; display:flex; gap:8px; align-items:flex-start; justify-content:space-between; }
+  .zc-new-dot{ background:var(--signal); color:#fff; border-radius:999px; font-size:0.7rem; padding:2px 8px; white-space:nowrap; }
+  .zc-meta{ font-size:0.8rem; color:var(--muted); line-height:1.45; }
+  .zc-badges{ display:flex; gap:6px; flex-wrap:wrap; }
+  .zc-badge{ font-size:0.74rem; border:1px solid var(--line); border-radius:999px; padding:3px 9px; color:var(--muted); }
+  .zc-badge.ok{ color:var(--success); border-color:var(--success); }
+  .zc-badge.warn{ color:var(--ember, #f5a524); border-color:var(--ember, #f5a524); }
+  .zc-card .zc-btns{ display:flex; gap:8px; flex-wrap:wrap; margin-top:auto; }
+  .zc-card .btn{ padding:7px 14px; font-size:0.84rem; }
+  /* chat window */
+  #zcModal{ z-index:560; }
+  #zcModal .modal-box{ max-width:880px; width:100%; height:min(88vh, 760px); display:flex; flex-direction:column; padding:18px; }
+  .zc-head h3{ margin:0 30px 4px 0; }
+  .zc-body{ display:grid; grid-template-columns:minmax(0,1fr) 270px; gap:14px; flex:1 1 auto; min-height:0; margin-top:10px; }
+  .zc-chat{ display:flex; flex-direction:column; min-height:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--panel-2); }
+  .zc-msgs{ flex:1 1 auto; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .zc-msg{ max-width:82%; align-self:flex-start; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px 11px; font-size:0.9rem; line-height:1.45; overflow-wrap:anywhere; position:relative; }
+  .zc-msg .zc-txt{ white-space:pre-wrap; }
+  .zc-msg.me{ align-self:flex-end; background:var(--accent-wash); }
+  .zc-msg.staff{ border-color:var(--signal); }
+  .zc-msg.sys{ align-self:center; background:none; border:none; color:var(--muted); font-size:0.8rem; text-align:center; max-width:100%; }
+  .zc-msg.flag{ border-color:var(--danger, #e5484d); }
+  .zc-msg .zc-who{ font-size:0.74rem; font-weight:700; color:var(--muted); margin-bottom:2px; }
+  .zc-msg .zc-acts{ font-size:0.72rem; color:var(--muted); margin-top:4px; display:flex; gap:10px; }
+  .zc-msg .zc-acts button{ background:none; border:none; color:var(--muted); padding:0; cursor:pointer; font:inherit; }
+  .zc-msg .zc-acts button:hover{ color:var(--text); }
+  .zc-send{ display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); background:var(--panel); }
+  .zc-send textarea{ flex:1 1 0; min-width:0; width:auto !important; resize:none; height:42px; }
+  .zc-send > .btn{ flex:0 0 auto; width:auto !important; padding:10px 18px !important; }
+  .zc-side{ display:flex; flex-direction:column; gap:12px; overflow-y:auto; min-height:0; }
+  .zc-box{ border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--panel-2); }
+  .zc-box b{ display:block; font-size:0.86rem; margin-bottom:8px; }
+  .zc-time{ display:flex; align-items:center; gap:8px; padding:7px 8px; border:1px solid var(--line); border-radius:10px; margin-bottom:6px; background:var(--panel); font-size:0.84rem; }
+  .zc-time.voted{ border-color:var(--signal); background:var(--accent-wash); }
+  .zc-time.final{ border-color:var(--success); }
+  .zc-time .zc-t{ flex:1 1 auto; }
+  .zc-time .zc-v{ font-size:0.74rem; color:var(--muted); white-space:nowrap; }
+  .zc-time button{ background:var(--panel-2); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:4px 8px; cursor:pointer; font:inherit; font-size:0.76rem; }
+  .zc-final{ font-size:0.9rem; margin-bottom:8px; }
+  .zc-join{ display:block; text-align:center; text-decoration:none; }
+  .zc-mini{ display:flex; gap:6px; margin-top:6px; }
+  .zc-mini > input{ flex:1 1 0; min-width:0; width:auto !important; padding:8px 10px; font-size:0.84rem; }
+  .zc-mini > button{ flex:0 0 auto; width:auto !important; padding:8px 12px !important; font-size:0.82rem !important; min-height:0; }
+  .zc-people{ font-size:0.82rem; color:var(--muted); line-height:1.6; }
+  .zc-note{ font-size:0.76rem; color:var(--muted); padding:8px 12px; border-top:1px solid var(--line); background:var(--panel); }
+  .zc-filters{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  @media (max-width:760px){
+    #zcModal .modal-box{ height:94vh; padding:14px 10px; }
+    .zc-body{ grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr); }
+    .zc-side{ max-height:34vh; order:-1; }
+    .zc-new .zc-grid{ grid-template-columns:1fr; }
+  }
+</style>
+
+<div class="modal-overlay" id="zcModal">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="zcTitle">
+    <button type="button" class="modal-close" id="zcClose" aria-label="Close">&times;</button>
+    <div class="zc-head">
+      <h3 id="zcTitle">Practice room</h3>
+      <div class="zc-meta" id="zcSub"></div>
+    </div>
+    <div class="zc-body">
+      <div class="zc-chat">
+        <div class="zc-msgs" id="zcMsgs"></div>
+        <div class="zc-send" id="zcSendRow">
+          <textarea id="zcText" class="zc-in" maxlength="600" placeholder="Write a message… (Enter to send)"></textarea>
+          <button type="button" class="btn btn-primary" id="zcSend">Send</button>
+        </div>
+        <div class="zc-note">Chats are seen by the academy team. Be kind, stay on the lesson, and don't share phone numbers or other links.</div>
+      </div>
+      <div class="zc-side" id="zcSide"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* =====================================================================
+     💬 ZOOM CHATTING — students practise a lesson together on Zoom.
+     Anyone starts a "practice room" for a lesson (for their course or for
+     everyone). Others press Attend, which opens the room's chat: they
+     suggest times and vote on the one that suits most people, then someone
+     posts the Zoom link and everyone gets a Join button.
+     The admin and coordinators see every room and every chat, can join in,
+     remove messages, and close rooms.
+     Tables: zoomrooms (one row per room), zoommsgs (one row per message).
+     ===================================================================== */
+  (function(){
+    const $ = id => document.getElementById(id);
+    const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const N = t => String(t || '').trim().toLowerCase();
+    const ZOOM_RE = /^https:\/\/([a-z0-9-]+\.)?zoom\.us\/(j|my|w|s)\/[\w\-./?=&%#]+$/i;
+    let room = null, staffMode = false, poll = null, lastMsgCount = -1;
+
+    // ---------- who am I ----------
+    const me = () => staffMode ? getCurrentAnswererIdentity() : (currentStudent ? currentStudent.username : '');
+    const isAttending = r => (r.attendees || []).some(a => N(a) === N(me()));
+    const fmtWhen = iso => new Date(iso).toLocaleString(undefined, { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
+    const fmtAgo = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(undefined, { day:'numeric', month:'short' }); };
+    const seenKey = id => `zc-seen:${N(me())}:${id}`;
+    const getSeen = id => { try{ return parseInt(localStorage.getItem(seenKey(id)), 10) || 0; }catch(e){ return 0; } };
+    const setSeen = (id, n) => { try{ localStorage.setItem(seenKey(id), String(n)); }catch(e){} };
+
+    // ---------- data ----------
+    async function fetchRooms(){
+      invalidateDbCache('zoomrooms');
+      const rows = await dbGetAll('zoomrooms');
+      return rows.filter(r => r && r.id && !r.removed).sort((a, b) => new Date(b.lastAt || b.createdAt) - new Date(a.lastAt || a.createdAt));
+    }
+    async function freshRoom(id){ invalidateDbCache('zoomrooms'); return await dbGet('zoomrooms', id); }
+    async function saveRoom(r){ r.lastAt = new Date().toISOString(); return await dbSet('zoomrooms', r.id, r); }
+    async function fetchMsgs(roomId){
+      try{
+        const { data, error } = await supabaseClient.from('zoommsgs').select('data').eq('data->>room', roomId).limit(1000);
+        if(error) throw error;
+        return (data || []).map(r => r.data).filter(m => m && !m.removed).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+      }catch(e){
+        invalidateDbCache('zoommsgs');
+        return (await dbGetAll('zoommsgs')).filter(m => m && m.room === roomId && !m.removed).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+      }
+    }
+    async function countMsgs(){
+      try{
+        const { data } = await supabaseClient.from('zoommsgs').select('data').limit(20000);
+        const out = {};
+        (data || []).forEach(row => {
+          const r = row.data || {};
+          const id = r.room; if(!id || r.removed) return;
+          out[id] = out[id] || { n: 0, flagged: 0 };
+          out[id].n++; if(r.flagged) out[id].flagged++;
+        });
+        return out;
+      }catch(e){ return {}; }
+    }
+    async function postMsg(roomId, text, kind){
+      const id = generateId('zmsg');
+      const msg = { id, room: roomId, from: me(), staff: staffMode, kind: kind || 'msg', text, ts: new Date().toISOString() };
+      const ok = await dbSet('zoommsgs', id, msg);
+      if(ok){ const r = await freshRoom(roomId); if(r) await saveRoom(r); }
+      return ok;
+    }
+
+    // Keeps chats safe: no phone numbers, no links (the Zoom link has its own box).
+    function cleanText(t){
+      return String(t || '').trim()
+        .replace(/https?:\/\/\S+|www\.\S+/gi, '[link removed — use the Zoom link box]')
+        .replace(/(\+?\d[\d\s\-]{8,}\d)/g, '[number removed]');
+    }
+
+    // ---------- student page ----------
+    window.renderZoomChatting = async function(){
+      const el = $('zoomChatWrap');
+      if(!el || !currentStudent) return;
+      staffMode = false;
+      el.innerHTML = '<div class="admin-empty">Loading rooms…</div>';
+      const [rooms, counts] = await Promise.all([fetchRooms(), countMsgs()]);
+      const myCourse = N(currentStudent.course);
+      const visible = rooms.filter(r => r.status !== 'closed' && (r.scope === 'all' || N(r.course) === myCourse || isAttending(r)));
+      const mine = visible.filter(isAttending);
+      const others = visible.filter(r => !isAttending(r));
+      const card = r => {
+        const att = r.attendees || [];
+        const unread = Math.max(0, ((counts[r.id] || {}).n || 0) - getSeen(r.id));
+        const final = r.finalTime ? `<span class="zc-badge ok">🕒 ${h(fmtWhen(r.finalTime))}</span>` : `<span class="zc-badge warn">🕒 Choosing a time${(r.times || []).length ? ` · ${(r.times || []).length} suggested` : ''}</span>`;
+        return `<div class="zc-card${isAttending(r) ? ' mine' : ''}">
+          <h4><span>${h(r.topic)}</span>${isAttending(r) && unread ? `<span class="zc-new-dot">${unread} new</span>` : ''}</h4>
+          ${r.note ? `<div class="zc-meta">${h(r.note)}</div>` : ''}
+          <div class="zc-badges">${final}${r.zoomLink ? '<span class="zc-badge ok">🎥 Zoom link ready</span>' : ''}<span class="zc-badge">${r.scope === 'all' ? '🌍 All courses' : '📘 ' + h(r.course || 'My course')}</span></div>
+          <div class="zc-meta">👥 ${att.length} going: ${h(att.slice(0, 5).join(', '))}${att.length > 5 ? ` +${att.length - 5}` : ''}<br>Started by ${h(r.createdBy)} · ${h(fmtAgo(r.createdAt))}</div>
+          <div class="zc-btns">${isAttending(r)
+            ? `<button type="button" class="btn btn-primary" data-open="${h(r.id)}">💬 Open chat</button>${r.zoomLink ? `<a class="btn btn-ghost" href="${h(r.zoomLink)}" target="_blank" rel="noopener">🎥 Join Zoom</a>` : ''}`
+            : `<button type="button" class="btn btn-primary" data-attend="${h(r.id)}">✋ Attend</button>`}</div>
+        </div>`;
+      };
+      el.innerHTML = `
+        <div class="zc-top"><div class="zc-grow"></div><button type="button" class="btn btn-primary" id="zcNewBtn">➕ Start a practice room</button></div>
+        <div class="zc-new" id="zcNewForm">
+          <div class="zc-row"><label class="field-label" for="zcTopic">Lesson to practise</label><input type="text" id="zcTopic" maxlength="80" placeholder="e.g. Inverse functions — past paper Q10-20"></div>
+          <div class="zc-row"><label class="field-label" for="zcNote">What you want to do (optional)</label><textarea id="zcNote" maxlength="300" placeholder="e.g. Solve together and explain to each other. 45 minutes."></textarea></div>
+          <div class="zc-grid">
+            <div class="zc-row"><label class="field-label" for="zcScope">Who can join</label><select id="zcScope"><option value="course">Students in my course</option><option value="all">Everyone (all courses)</option></select></div>
+            <div class="zc-row"><label class="field-label" for="zcFirstTime">A time that suits you (optional)</label><input type="datetime-local" id="zcFirstTime"></div>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center;"><button type="button" class="btn btn-primary" id="zcCreate">Start room</button><button type="button" class="btn btn-ghost" id="zcCancel">Cancel</button><span class="air-msg" id="zcNewMsg"></span></div>
+        </div>
+        <div class="zc-sec">My rooms</div>
+        ${mine.length ? `<div class="zc-cards">${mine.map(card).join('')}</div>` : '<div class="admin-empty">You haven\'t joined a room yet. Attend one below, or start your own.</div>'}
+        <div class="zc-sec">Rooms you can join</div>
+        ${others.length ? `<div class="zc-cards">${others.map(card).join('')}</div>` : '<div class="admin-empty">No open rooms right now — start one and invite your friends.</div>'}`;
+      $('zcNewBtn').onclick = ()=>{ $('zcNewForm').classList.toggle('open'); $('zcTopic').focus(); };
+      $('zcCancel').onclick = ()=> $('zcNewForm').classList.remove('open');
+      $('zcCreate').onclick = async ()=>{
+        const topic = $('zcTopic').value.trim();
+        if(!topic){ $('zcNewMsg').textContent = 'Write the lesson first.'; return; }
+        $('zcCreate').disabled = true; $('zcNewMsg').textContent = 'Starting…';
+        const id = generateId('zroom'), now = new Date().toISOString();
+        const first = $('zcFirstTime').value;
+        const r = { id, topic: cleanText(topic).slice(0, 80), note: cleanText($('zcNote').value).slice(0, 300) || null,
+          scope: $('zcScope').value, course: currentStudent.course || null, createdBy: currentStudent.username, createdAt: now,
+          attendees: [currentStudent.username], times: first ? [{ id: generateId('zt'), at: new Date(first).toISOString(), by: currentStudent.username, votes: [currentStudent.username] }] : [],
+          finalTime: null, zoomLink: null, status: 'open' };
+        const ok = await saveRoom(r);
+        $('zcCreate').disabled = false;
+        if(!ok){ $('zcNewMsg').textContent = 'Could not start the room — check your connection.'; return; }
+        await postMsg(id, `${currentStudent.username} started this room`, 'sys');
+        await renderZoomChatting();
+        openRoom(id, false);
+      };
+      el.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', ()=> openRoom(b.dataset.open, false)));
+      el.querySelectorAll('[data-attend]').forEach(b => b.addEventListener('click', async ()=>{
+        b.disabled = true; b.textContent = 'Joining…';
+        const r = await freshRoom(b.dataset.attend);
+        if(!r){ await renderZoomChatting(); return; }
+        if(!isAttending(r)){ r.attendees = [...(r.attendees || []), currentStudent.username]; await saveRoom(r); await postMsg(r.id, `${currentStudent.username} is attending ✋`, 'sys'); }
+        await renderZoomChatting();
+        openRoom(r.id, false);
+      }));
+    };
+
+    // ---------- staff page (admin tab + coordinator desk) ----------
+    let staffFilter = 'open';
+    window.renderZoomChattingStaff = async function(container){
+      const el = typeof container === 'string' ? $(container) : container;
+      if(!el) return;
+      el.innerHTML = '<div class="admin-empty">Loading rooms…</div>';
+      invalidateDbCache('zoomrooms');
+      const [rowsAll, counts] = await Promise.all([dbGetAll('zoomrooms'), countMsgs()]);
+      const rooms = rowsAll.filter(r => r && r.id && !r.removed).sort((a, b) => new Date(b.lastAt || b.createdAt) - new Date(a.lastAt || a.createdAt));
+      const groups = {
+        open: rooms.filter(r => r.status !== 'closed'),
+        flagged: rooms.filter(r => (counts[r.id] || {}).flagged),
+        closed: rooms.filter(r => r.status === 'closed'),
+        all: rooms
+      };
+      const list = groups[staffFilter] || groups.open;
+      el.innerHTML = `
+        <div class="admin-note">Students' practice rooms: who is going, the time they chose, the Zoom link, and the whole chat. Open a chat to read it, write in it, remove a message, or close the room.</div>
+        <div class="zc-filters">${[['open', '🟢 Open'], ['flagged', '🚩 Reported'], ['closed', '✔ Closed'], ['all', 'All']].map(([k, l]) =>
+          `<button type="button" class="cd-chip${staffFilter === k ? ' active' : ''}" data-zf="${k}">${l} ${groups[k].length}</button>`).join('')}
+          <button type="button" class="btn btn-ghost cd-small" data-zrefresh style="margin-left:auto;">↻ Refresh</button></div>
+        ${list.length ? `<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Lesson</th><th>Who</th><th>Going</th><th>Time</th><th>Zoom</th><th>Chat</th><th></th></tr></thead><tbody>
+          ${list.map(r => { const c = counts[r.id] || { n: 0, flagged: 0 }; return `<tr>
+            <td><b>${h(r.topic)}</b><div class="zc-meta">${r.scope === 'all' ? '🌍 All courses' : '📘 ' + h(r.course || '')} · ${h(fmtAgo(r.createdAt))}</div></td>
+            <td>${h(r.createdBy)}</td>
+            <td title="${h((r.attendees || []).join(', '))}">${(r.attendees || []).length}</td>
+            <td>${r.finalTime ? h(fmtWhen(r.finalTime)) : `<span class="zc-meta">choosing (${(r.times || []).length})</span>`}</td>
+            <td>${r.zoomLink ? '✅' : '—'}</td>
+            <td>${c.n}${c.flagged ? ` <span class="zc-badge warn">🚩 ${c.flagged}</span>` : ''}</td>
+            <td style="white-space:nowrap;"><button type="button" class="student-action-btn" data-zopen="${h(r.id)}">💬 Open</button></td>
+          </tr>`; }).join('')}</tbody></table></div>` : '<div class="admin-empty">Nothing here.</div>'}`;
+      el.querySelectorAll('[data-zf]').forEach(b => b.addEventListener('click', ()=>{ staffFilter = b.dataset.zf; renderZoomChattingStaff(el); }));
+      el.querySelector('[data-zrefresh]').addEventListener('click', ()=> renderZoomChattingStaff(el));
+      el.querySelectorAll('[data-zopen]').forEach(b => b.addEventListener('click', ()=> openRoom(b.dataset.zopen, true, ()=> renderZoomChattingStaff(el))));
+    };
+
+    // ---------- the room (chat + times + Zoom link) ----------
+    let afterClose = null;
+    async function openRoom(id, asStaff, onClose){
+      staffMode = !!asStaff; afterClose = onClose || null; lastMsgCount = -1;
+      room = await freshRoom(id);
+      if(!room){ alert('This room no longer exists.'); return; }
+      $('zcMsgs').innerHTML = '<div class="zc-msg sys">Loading…</div>';
+      $('zcModal').classList.add('open');
+      await paintRoom(); await paintMsgs(true);
+      clearInterval(poll);
+      poll = setInterval(async ()=>{
+        if(!$('zcModal').classList.contains('open')){ clearInterval(poll); return; }
+        const r = await freshRoom(room.id); if(r){ room = r; await paintRoom(); }
+        await paintMsgs(false);
+      }, 5000);
+      setTimeout(()=> $('zcText').focus(), 80);
+    }
+    function closeRoom(){
+      clearInterval(poll); $('zcModal').classList.remove('open');
+      const cb = afterClose; afterClose = null; room = null;
+      if(cb) cb(); else if(!staffMode && typeof renderZoomChatting === 'function') renderZoomChatting();
+    }
+    $('zcClose').addEventListener('click', closeRoom);
+    $('zcModal').addEventListener('click', e => { if(e.target.id === 'zcModal') closeRoom(); });
+
+    async function paintRoom(){
+      const r = room, can = staffMode || isAttending(r);
+      $('zcTitle').textContent = `💬 ${r.topic}`;
+      $('zcSub').textContent = [r.note, r.scope === 'all' ? 'All courses' : (r.course || ''), `started by ${r.createdBy}`, r.status === 'closed' ? 'closed' : ''].filter(Boolean).join(' · ');
+      $('zcSendRow').style.display = (can && r.status !== 'closed') ? '' : 'none';
+      const times = (r.times || []).slice().sort((a, b) => (b.votes || []).length - (a.votes || []).length || new Date(a.at) - new Date(b.at));
+      const owner = staffMode || N(r.createdBy) === N(me());
+      $('zcSide').innerHTML = `
+        <div class="zc-box"><b>🎥 Zoom</b>
+          ${r.finalTime ? `<div class="zc-final">🕒 <strong>${h(fmtWhen(r.finalTime))}</strong></div>` : '<div class="zc-meta" style="margin-bottom:8px;">No time chosen yet — vote below.</div>'}
+          ${r.zoomLink ? `<a class="btn btn-primary zc-join" href="${h(r.zoomLink)}" target="_blank" rel="noopener">🎥 Join Zoom</a>${can && r.status !== 'closed' ? '<div class="zc-meta" style="margin-top:6px;">Link posted by ' + h(r.linkBy || '') + '. <button type="button" class="fin-del" id="zcLinkEdit">Change</button></div>' : ''}` : ''}
+          ${can && r.status !== 'closed' && !r.zoomLink ? `<div class="zc-meta">Anyone going can make the Zoom meeting and paste its link here.</div><div class="zc-mini"><input type="url" id="zcLink" class="zc-in" placeholder="https://zoom.us/j/…"><button type="button" class="btn btn-ghost" id="zcLinkSave">Post</button></div>` : ''}
+        </div>
+        <div class="zc-box"><b>🗳 Best time</b>
+          ${times.length ? times.map(t => { const voted = (t.votes || []).some(v => N(v) === N(me())); const fin = r.finalTime === t.at; return `<div class="zc-time${voted ? ' voted' : ''}${fin ? ' final' : ''}">
+              <span class="zc-t">${h(fmtWhen(t.at))}${fin ? ' ✅' : ''}</span><span class="zc-v" title="${h((t.votes || []).join(', '))}">${(t.votes || []).length} ✋</span>
+              ${can && r.status !== 'closed' ? `<button type="button" data-vote="${h(t.id)}">${voted ? 'Undo' : 'Suits me'}</button>` : ''}
+              ${owner && r.status !== 'closed' && !fin ? `<button type="button" data-final="${h(t.id)}" title="Make this the session time">Choose</button>` : ''}</div>`; }).join('') : '<div class="zc-meta">No times suggested yet.</div>'}
+          ${can && r.status !== 'closed' ? `<div class="zc-mini"><input type="datetime-local" id="zcTimeIn" class="zc-in"><button type="button" class="btn btn-ghost" id="zcTimeAdd">Add</button></div>` : ''}
+        </div>
+        <div class="zc-box"><b>👥 Going (${(r.attendees || []).length})</b><div class="zc-people">${h((r.attendees || []).join(', ')) || '—'}</div>
+          ${!staffMode && isAttending(r) && N(r.createdBy) !== N(me()) && r.status !== 'closed' ? '<button type="button" class="fin-del" id="zcLeave" style="margin-top:8px;">Leave this room</button>' : ''}
+          ${owner && r.status !== 'closed' ? '<button type="button" class="fin-del" id="zcCloseRoom" style="margin-top:8px;">✔ Close room (session done)</button>' : ''}
+          ${staffMode ? `<button type="button" class="fin-del" id="zcRemoveRoom" style="margin-top:8px;">🗑 Remove room</button>` : ''}
+        </div>`;
+      const act = async (fn, note) => { const fresh = await freshRoom(r.id); if(!fresh) return; fn(fresh); await saveRoom(fresh); if(note) await postMsg(fresh.id, note, 'sys'); room = fresh; await paintRoom(); await paintMsgs(false); };
+      $('zcSide').querySelectorAll('[data-vote]').forEach(b => b.addEventListener('click', ()=> act(x => {
+        const t = (x.times || []).find(y => y.id === b.dataset.vote); if(!t) return;
+        const has = (t.votes || []).some(v => N(v) === N(me()));
+        t.votes = has ? t.votes.filter(v => N(v) !== N(me())) : [...(t.votes || []), me()];
+      })));
+      $('zcSide').querySelectorAll('[data-final]').forEach(b => b.addEventListener('click', ()=>{
+        const t = (r.times || []).find(y => y.id === b.dataset.final); if(!t) return;
+        act(x => { x.finalTime = t.at; }, `🕒 Time chosen: ${fmtWhen(t.at)}`);
+      }));
+      const addT = $('zcTimeAdd');
+      if(addT) addT.addEventListener('click', ()=>{
+        const v = $('zcTimeIn').value; if(!v) return;
+        const at = new Date(v).toISOString();
+        if(new Date(at) < new Date()){ alert('Pick a time in the future.'); return; }
+        act(x => { x.times = x.times || []; if(!x.times.some(t => t.at === at)) x.times.push({ id: generateId('zt'), at, by: me(), votes: [me()] }); }, `${me()} suggested ${fmtWhen(at)}`);
+      });
+      const linkSave = $('zcLinkSave');
+      if(linkSave) linkSave.addEventListener('click', ()=>{
+        const v = $('zcLink').value.trim();
+        if(!ZOOM_RE.test(v)){ alert('Paste a Zoom meeting link — it starts with https://zoom.us/j/ (or https://us02web.zoom.us/j/ …).'); return; }
+        act(x => { x.zoomLink = v; x.linkBy = me(); }, `🎥 ${me()} posted the Zoom link`);
+      });
+      const linkEdit = $('zcLinkEdit');
+      if(linkEdit) linkEdit.addEventListener('click', ()=>{
+        const v = prompt('New Zoom link:', r.zoomLink || ''); if(v === null) return;
+        if(v.trim() && !ZOOM_RE.test(v.trim())){ alert('That is not a Zoom meeting link.'); return; }
+        act(x => { x.zoomLink = v.trim() || null; x.linkBy = me(); }, v.trim() ? `🎥 ${me()} changed the Zoom link` : `${me()} removed the Zoom link`);
+      });
+      const leave = $('zcLeave');
+      if(leave) leave.addEventListener('click', async ()=>{
+        if(!confirm('Leave this room?')) return;
+        await act(x => { x.attendees = (x.attendees || []).filter(a => N(a) !== N(me())); }, `${me()} left`);
+        closeRoom();
+      });
+      const cr = $('zcCloseRoom');
+      if(cr) cr.addEventListener('click', ()=>{ if(confirm('Close this room? It moves out of the open list (the chat is kept).')) act(x => { x.status = 'closed'; x.closedBy = me(); x.closedAt = new Date().toISOString(); }, `✔ ${me()} closed the room`); });
+      const rm = $('zcRemoveRoom');
+      if(rm) rm.addEventListener('click', async ()=>{ if(!confirm('Remove this room for everyone? Students will no longer see it.')) return; await act(x => { x.removed = true; x.removedBy = me(); }); closeRoom(); });
+    }
+
+    async function paintMsgs(scroll){
+      const box = $('zcMsgs'), r = room; if(!r) return;
+      const msgs = await fetchMsgs(r.id);
+      if(!scroll && msgs.length === lastMsgCount) return;
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      lastMsgCount = msgs.length;
+      box.innerHTML = msgs.length ? msgs.map(m => {
+        if(m.kind === 'sys') return `<div class="zc-msg sys">${h(m.text)} · ${h(fmtAgo(m.ts))}</div>`;
+        const mine = N(m.from) === N(me());
+        return `<div class="zc-msg${mine ? ' me' : ''}${m.staff ? ' staff' : ''}${m.flagged && staffMode ? ' flag' : ''}">
+          <div class="zc-who">${h(m.from)}${m.staff ? ' · 🎓 academy' : ''}</div><div class="zc-txt">${h(m.text)}</div>
+          <div class="zc-acts"><span>${h(fmtAgo(m.ts))}</span>${!mine && !m.staff && !staffMode ? `<button type="button" data-flag="${h(m.id)}">${m.flagged ? '🚩 reported' : '🚩 Report'}</button>` : ''}${staffMode || mine ? `<button type="button" data-del="${h(m.id)}">Remove</button>` : ''}${staffMode && m.flagged ? '<span style="color:var(--danger, #e5484d);">🚩 reported</span>' : ''}</div>
+        </div>`;
+      }).join('') : '<div class="zc-msg sys">No messages yet — say hi and suggest a time.</div>';
+      if(scroll || atBottom) box.scrollTop = box.scrollHeight;
+      if(!staffMode) setSeen(r.id, msgs.length);
+      box.querySelectorAll('[data-flag]').forEach(b => b.addEventListener('click', async ()=>{
+        const m = msgs.find(x => x.id === b.dataset.flag); if(!m || m.flagged) return;
+        if(!confirm('Report this message to the academy team?')) return;
+        await dbSet('zoommsgs', m.id, { ...m, flagged: true, flaggedBy: me(), flaggedAt: new Date().toISOString() });
+        lastMsgCount = -1; await paintMsgs(false);
+      }));
+      box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async ()=>{
+        const m = msgs.find(x => x.id === b.dataset.del); if(!m || !confirm('Remove this message?')) return;
+        await dbSet('zoommsgs', m.id, { ...m, removed: true, removedBy: me(), removedAt: new Date().toISOString() });
+        lastMsgCount = -1; await paintMsgs(false);
+      }));
+    }
+
+    async function send(){
+      if(!room) return;
+      const raw = $('zcText').value;
+      const text = cleanText(raw).slice(0, 600);
+      if(!text) return;
+      $('zcSend').disabled = true;
+      const ok = await postMsg(room.id, text, 'msg');
+      $('zcSend').disabled = false;
+      if(!ok){ alert('Could not send — check your connection.'); return; }
+      $('zcText').value = '';
+      lastMsgCount = -1; await paintMsgs(true);
+    }
+    $('zcSend').addEventListener('click', send);
+    $('zcText').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
   })();
 </script>
 
