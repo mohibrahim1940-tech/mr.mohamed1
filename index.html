@@ -30698,6 +30698,7 @@ function scWire(){
   #ytBar button:hover{ background:rgba(255,255,255,.22); }
   #ytBar .yt-seek-wrap{ position:relative; flex:1 1 auto; min-width:60px; display:flex; align-items:center; }
   #ytSeek{ width:100%; accent-color:#ff4d4d; height:22px; cursor:pointer; margin:0; }
+  #ytSeek:disabled{ opacity:0.45; cursor:default; }
   #ytSeekTip{ position:absolute; bottom:28px; transform:translateX(-50%); background:#000; color:#fff; padding:4px 8px; border-radius:6px; font-size:12px; white-space:nowrap; pointer-events:none; display:none; }
   #ytTime{ white-space:nowrap; font-variant-numeric:tabular-nums; flex:0 0 auto; }
   #ytRate{ background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.22); border-radius:8px; height:34px; padding:0 4px; font:inherit; flex:0 0 auto; }
@@ -30728,6 +30729,8 @@ function scWire(){
        hidden or covered, so students can't get the video's YouTube link
      - Remembers where the student stopped, and if the player drops in the
        middle of the video it jumps straight back to that point
+     It talks to the YouTube player directly (the same messages the watch
+     tracking already uses), so it doesn't depend on YouTube's extra script.
      Google Drive videos keep Drive's own player (Drive doesn't let another
      website control it), with a note pointing to Drive's seek bar.
      ===================================================================== */
@@ -30736,7 +30739,6 @@ function scWire(){
     const frame = document.getElementById('recordingPlayerFrame');
     if(!wrap || !frame) return;
 
-    // ---- extra elements inside the player ----
     wrap.insertAdjacentHTML('beforeend', `
       <div id="ytTopGuard" aria-hidden="true"></div>
       <div id="ytShield" aria-hidden="true"></div>
@@ -30746,7 +30748,7 @@ function scWire(){
         <button type="button" class="yt-skip-b" id="ytBack" aria-label="Back 10 seconds">⟲ 10</button>
         <button type="button" class="yt-skip-b" id="ytFwd" aria-label="Forward 10 seconds">10 ⟳</button>
         <div class="yt-seek-wrap"><input type="range" id="ytSeek" min="0" max="1000" value="0" step="1" aria-label="Jump to a minute"><span id="ytSeekTip"></span></div>
-        <span id="ytTime">0:00 / 0:00</span>
+        <span id="ytTime">0:00 / --:--</span>
         <select id="ytRate" aria-label="Speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
       </div>`);
     const note = document.createElement('div');
@@ -30757,8 +30759,10 @@ function scWire(){
     const $ = id => document.getElementById(id);
     const playBtn = $('ytPlay'), seek = $('ytSeek'), tip = $('ytSeekTip'), timeEl = $('ytTime'), notice = $('ytNotice');
 
-    let player = null, vid = null, dur = 0, lastGood = 0, started = false, playing = false;
-    let dragging = false, poll = null, resumeAt = null, recovering = 0, lastSave = 0;
+    // ---- player state (filled from the player's own messages) ----
+    let active = false, vid = null, dur = 0, cur = 0, curAt = 0, rate = 1, state = -1;
+    let started = false, lastGood = 0, resumeAt = null, recovering = 0, lastSave = 0, dragging = false;
+    let hello = null, tick = null, heard = false;
 
     const fmt = s => {
       s = Math.max(0, Math.floor(s || 0));
@@ -30767,8 +30771,23 @@ function scWire(){
     };
     const posKey = () => `rec-pos:${vid}`;
     const savedPos = () => { try{ return parseFloat(localStorage.getItem(posKey())) || 0; }catch(e){ return 0; } };
-    const savePos = t => { try{ localStorage.setItem(posKey(), String(Math.floor(t))); }catch(e){} };
+    const savePos = t => { if(!vid) return; try{ localStorage.setItem(posKey(), String(Math.floor(t))); }catch(e){} };
     const youTubeId = url => { const m = String(url || '').match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([\w-]{6,})/); return m ? m[1] : null; };
+
+    function send(func, args){
+      if(!frame.contentWindow) return;
+      try{ frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [], id: 'recp', channel: 'widget' }), '*'); }catch(e){}
+    }
+    function listen(){
+      if(!frame.contentWindow) return;
+      try{
+        frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'recp', channel: 'widget' }), '*');
+        frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 'recp', channel: 'widget' }), '*');
+      }catch(e){}
+    }
+    // Where the video is right now: the last time the player told us, plus
+    // how long it has been playing since then.
+    const now = () => state === 1 ? cur + (Date.now() - curAt) / 1000 * rate : cur;
 
     function showNotice(html, ms){
       notice.innerHTML = html; notice.style.display = 'flex';
@@ -30777,101 +30796,93 @@ function scWire(){
     }
     function hideNotice(){ notice.style.display = 'none'; }
 
-    let apiPromise = null;
-    function loadApi(){
-      if(window.YT && window.YT.Player) return Promise.resolve();
-      if(apiPromise) return apiPromise;
-      apiPromise = new Promise(resolve => {
-        const prev = window.onYouTubeIframeAPIReady;
-        window.onYouTubeIframeAPIReady = function(){ if(typeof prev === 'function') try{ prev(); }catch(e){} resolve(); };
-        const s = document.createElement('script');
-        s.src = 'https://www.youtube.com/iframe_api';
-        document.head.appendChild(s);
-      });
-      return apiPromise;
-    }
-
     function setPlayingUi(){
-      playBtn.textContent = playing ? '❚❚' : '▶';
-      playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+      const p = state === 1 || state === 3;
+      playBtn.textContent = p ? '❚❚' : '▶';
+      playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play');
     }
-    function updateUi(){
-      if(!player || typeof player.getCurrentTime !== 'function') return;
-      let t = 0;
-      try{ t = player.getCurrentTime() || 0; dur = player.getDuration() || dur; }catch(e){ return; }
-      if(!dragging && dur > 0) seek.value = String(Math.round(t / dur * 1000));
-      timeEl.textContent = `${fmt(t)} / ${fmt(dur)}`;
-      if(playing && t > 1){
+    function paint(){
+      if(!active) return;
+      const t = Math.min(now(), dur || Infinity);
+      if(!dragging){
+        seek.value = dur > 0 ? String(Math.round(t / dur * 1000)) : '0';
+        timeEl.textContent = `${fmt(t)} / ${dur > 0 ? fmt(dur) : '--:--'}`;
+      }
+      seek.disabled = !(dur > 0);
+      if(state === 1 && t > 1){
         lastGood = t;
         if(Date.now() - lastSave > 4000){ savePos(t); lastSave = Date.now(); }
       }
     }
 
-    function onState(e){
-      const S = window.YT.PlayerState;
-      if(e.data === S.PLAYING){
-        playing = true;
+    window.addEventListener('message', e => {
+      if(!active || e.source !== frame.contentWindow) return;
+      let data = e.data;
+      if(typeof data === 'string'){ try{ data = JSON.parse(data); }catch(err){ return; } }
+      if(!data || typeof data !== 'object') return;
+      if(!heard){ heard = true; clearInterval(hello); hello = null; }
+      const info = data.info;
+      let newState = null;
+      if(data.event === 'onStateChange' && typeof info === 'number') newState = info;
+      if(info && typeof info === 'object'){
+        if(typeof info.duration === 'number' && info.duration > 0) dur = info.duration;
+        if(typeof info.currentTime === 'number'){ cur = info.currentTime; curAt = Date.now(); }
+        if(typeof info.playbackRate === 'number' && info.playbackRate > 0) rate = info.playbackRate;
+        if(typeof info.playerState === 'number') newState = info.playerState;
+      }
+      if(newState !== null && newState !== state) onState(newState);
+      paint();
+    });
+
+    function onState(s){
+      const prev = state;
+      // keep our clock right across play / pause
+      if(prev === 1) { cur = now(); curAt = Date.now(); }
+      state = s;
+      if(s === 1){
+        curAt = Date.now();
         if(!started){ started = true; wrap.classList.add('yt-started'); }
         if(resumeAt !== null){
           const to = resumeAt; resumeAt = null;
-          try{ if(player.getCurrentTime() < to - 5) player.seekTo(to, true); }catch(e){}
+          if(cur < to - 5){ send('seekTo', [to, true]); cur = to; curAt = Date.now(); }
         }
-      } else if(e.data === S.PAUSED){
-        playing = false;
-        updateUi(); savePos(lastGood);
-      } else if(e.data === S.ENDED){
-        playing = false;
+        const r = parseFloat($('ytRate').value) || 1;
+        if(r !== 1) send('setPlaybackRate', [r]);
+      } else if(s === 2){
+        savePos(lastGood);
+      } else if(s === 0){
         // A real ending: forget the saved place. An "ending" halfway through
         // is the player dropping -- go straight back to where they were.
         if(dur > 0 && lastGood < dur - 15) recover();
         else { try{ localStorage.removeItem(posKey()); }catch(err){} }
-      } else if(e.data === S.UNSTARTED && started && lastGood > 10){
-        // The player reset itself mid-video
-        recover();
+      } else if(s === -1 && started && lastGood > 10){
+        recover(); // the player reset itself mid-video
       }
       setPlayingUi();
     }
 
     function recover(){
-      if(!player || Date.now() - recovering < 5000) return;
+      if(Date.now() - recovering < 5000) return;
       recovering = Date.now();
       const to = lastGood;
       showNotice(`Picking up again at ${fmt(to)}…`, 3500);
-      try{ player.seekTo(to, true); player.playVideo(); }catch(e){ reload(to); }
-    }
-    function reload(at){
-      // Hard reset: reload the video and continue from the same second
-      resumeAt = at || lastGood;
-      const src = frame.src;
-      frame.src = '';
-      setTimeout(()=>{ frame.src = src; attach(); }, 150);
+      send('seekTo', [to, true]); send('playVideo');
+      cur = to; curAt = Date.now();
     }
 
-    function attach(){
-      loadApi().then(()=>{
-        if(!wrap.classList.contains('yt-mode')) return;
-        player = new window.YT.Player('recordingPlayerFrame', {
-          events: {
-            onReady: ()=>{
-              try{ dur = player.getDuration() || 0; }catch(e){}
-              updateUi();
-              try{ player.setPlaybackRate(parseFloat($('ytRate').value) || 1); }catch(e){}
-            },
-            onStateChange: onState,
-            onError: ()=>{
-              showNotice(`The video stopped loading. <button type="button" id="ytRetry">Try again</button>`);
-              const r = $('ytRetry'); if(r) r.onclick = ()=>{ hideNotice(); reload(lastGood); };
-            }
-          }
-        });
-        clearInterval(poll);
-        poll = setInterval(updateUi, 500);
-      });
+    function startTalking(){
+      heard = false;
+      clearInterval(hello);
+      listen();
+      hello = setInterval(()=>{ if(heard){ clearInterval(hello); hello = null; return; } listen(); }, 500);
+      frame.addEventListener('load', listen, { once: true });
+      clearInterval(tick);
+      tick = setInterval(paint, 250);
     }
 
     // Called every time a part is put in the player
     window.recPlayerLoaded = function(url){
-      teardown(true);
+      stop();
       const id = youTubeId(url);
       if(!id){
         wrap.classList.remove('yt-mode', 'yt-started');
@@ -30879,62 +30890,73 @@ function scWire(){
         return;
       }
       note.style.display = 'none';
-      vid = id;
+      vid = id; active = true;
       wrap.classList.add('yt-mode');
       wrap.classList.remove('yt-started');
-      seek.value = '0'; timeEl.textContent = '0:00 / 0:00';
+      seek.value = '0'; seek.disabled = true; timeEl.textContent = '0:00 / --:--';
       const saved = savedPos();
       if(saved > 20){
         resumeAt = saved;
         showNotice(`Continues from ${fmt(saved)} <button type="button" id="ytFromStart">Start over</button>`, 9000);
-        const b = $('ytFromStart'); if(b) b.onclick = ()=>{ resumeAt = null; lastGood = 0; try{ localStorage.removeItem(posKey()); }catch(e){} hideNotice(); try{ if(player && started) player.seekTo(0, true); }catch(e){} };
+        const b = $('ytFromStart');
+        if(b) b.onclick = ()=>{ resumeAt = null; lastGood = 0; try{ localStorage.removeItem(posKey()); }catch(e){} hideNotice(); if(started){ send('seekTo', [0, true]); cur = 0; curAt = Date.now(); } };
       }
-      attach();
+      setPlayingUi();
+      startTalking();
     };
 
-    function teardown(keepClasses){
-      clearInterval(poll); poll = null;
-      if(playing || lastGood > 0) savePos(lastGood);
-      player = null; dur = 0; lastGood = 0; started = false; playing = false; resumeAt = null; recovering = 0;
+    function stop(){
+      if(active && lastGood > 0) savePos(lastGood);
+      clearInterval(hello); clearInterval(tick); hello = tick = null;
+      active = false; vid = null; dur = 0; cur = 0; curAt = 0; rate = 1; state = -1;
+      started = false; lastGood = 0; resumeAt = null; recovering = 0; dragging = false;
       hideNotice(); setPlayingUi();
-      if(!keepClasses) wrap.classList.remove('yt-mode', 'yt-started');
     }
-    window.recPlayerClosed = function(){ teardown(false); note.style.display = 'none'; };
+    window.recPlayerClosed = function(){ stop(); wrap.classList.remove('yt-mode', 'yt-started'); note.style.display = 'none'; };
 
     // ---- controls ----
     const toggle = ()=>{
-      if(!player) return;
-      try{ playing ? player.pauseVideo() : player.playVideo(); }catch(e){}
+      if(!active) return;
+      if(state === 1 || state === 3){ send('pauseVideo'); }
+      else { send('playVideo'); }
     };
     playBtn.addEventListener('click', toggle);
     $('ytShield').addEventListener('click', toggle);
-    const skip = d => { if(!player) return; try{ const t = player.getCurrentTime() + d; player.seekTo(Math.max(0, Math.min(dur - 1, t)), true); lastGood = Math.max(0, t); }catch(e){} };
-    $('ytBack').addEventListener('click', ()=> skip(-10));
-    $('ytFwd').addEventListener('click', ()=> skip(10));
-    $('ytRate').addEventListener('change', e => { try{ player && player.setPlaybackRate(parseFloat(e.target.value)); }catch(err){} });
-    const showTip = ()=>{
-      const t = (parseInt(seek.value, 10) / 1000) * dur;
+    const jumpTo = t => {
+      if(!active) return;
+      t = Math.max(0, dur > 0 ? Math.min(dur - 1, t) : t);
+      send('seekTo', [t, true]);
+      if(!(state === 1 || state === 3)) send('playVideo');
+      cur = t; curAt = Date.now(); lastGood = t; savePos(t);
+      paint();
+    };
+    $('ytBack').addEventListener('click', ()=> jumpTo(now() - 10));
+    $('ytFwd').addEventListener('click', ()=> jumpTo(now() + 10));
+    $('ytRate').addEventListener('change', e => { send('setPlaybackRate', [parseFloat(e.target.value) || 1]); });
+    const sliderTime = () => (parseInt(seek.value, 10) / 1000) * dur;
+    seek.addEventListener('input', ()=>{
+      if(!(dur > 0)) return;
+      dragging = true;
+      const t = sliderTime();
       tip.textContent = fmt(t);
       tip.style.left = (parseInt(seek.value, 10) / 10) + '%';
       tip.style.display = 'block';
       timeEl.textContent = `${fmt(t)} / ${fmt(dur)}`;
-    };
-    seek.addEventListener('input', ()=>{ dragging = true; showTip(); });
-    seek.addEventListener('change', ()=>{
-      const t = (parseInt(seek.value, 10) / 1000) * dur;
-      dragging = false; tip.style.display = 'none';
-      if(!player || !dur) return;
-      try{ player.seekTo(t, true); if(!started) player.playVideo(); }catch(e){}
-      lastGood = t; savePos(t);
     });
-    ['pointerup', 'touchend', 'mouseleave'].forEach(ev => seek.addEventListener(ev, ()=>{ if(!dragging) tip.style.display = 'none'; }));
+    seek.addEventListener('change', ()=>{
+      tip.style.display = 'none';
+      if(!(dur > 0)){ dragging = false; return; }
+      const t = sliderTime();
+      dragging = false;
+      jumpTo(t);
+    });
     wrap.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('keydown', e => {
-      if(!wrap.classList.contains('yt-mode') || !document.getElementById('recordingModal').classList.contains('open')) return;
+      if(!active || !document.getElementById('recordingModal').classList.contains('open')) return;
       if(/INPUT|SELECT|TEXTAREA/.test((e.target && e.target.tagName) || '') && e.target !== seek) return;
       if(e.key === ' ' || e.key === 'k'){ e.preventDefault(); toggle(); }
-      else if(e.key === 'ArrowLeft' && e.target !== seek){ e.preventDefault(); skip(-10); }
-      else if(e.key === 'ArrowRight' && e.target !== seek){ e.preventDefault(); skip(10); }
+      else if(e.key === 'ArrowLeft' && e.target !== seek){ e.preventDefault(); jumpTo(now() - 10); }
+      else if(e.key === 'ArrowRight' && e.target !== seek){ e.preventDefault(); jumpTo(now() + 10); }
     });
     window.addEventListener('pagehide', ()=>{ if(lastGood > 0) savePos(lastGood); });
   })();
