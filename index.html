@@ -3941,7 +3941,27 @@
   .pk-opt-name{ overflow-wrap:anywhere; }
   .pk-spread{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
   .pk-spread[hidden]{ display:none; }
-  .pk-chosen{ display:grid; gap:6px; }
+  .pk-chosen{ display:grid; gap:10px; }
+  .pk-days-hint{ font-size:0.84rem; color:var(--muted); margin-bottom:8px; }
+  .pk-days-hint b{ color:var(--text); }
+  .pk-dbox{ border:1px solid var(--line); border-radius:12px; padding:10px; background:var(--panel-2); cursor:pointer; }
+  .pk-dbox.active{ border-color:var(--signal); box-shadow:0 0 0 1px var(--signal) inset; background:var(--accent-wash); }
+  .pk-dhead{ display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap; }
+  .pk-dhead b{ font-size:0.92rem; }
+  .pk-dhead .pk-dsel{ font-size:0.74rem; color:var(--signal); font-weight:700; }
+  .pk-dhead .pk-drm{ margin-left:auto; min-width:32px; min-height:30px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--muted); cursor:pointer; font:inherit; font-size:0.78rem; }
+  .pk-dhead .pk-drm:hover{ color:var(--ember); border-color:var(--ember); }
+  .pk-ditems{ display:grid; gap:5px; }
+  .pk-dempty{ font-size:0.82rem; color:var(--muted); padding:4px 2px; }
+  .pk-add-day{ margin-top:10px; width:100%; }
+  .pk-stu-tools{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0 8px; }
+  .pk-stu-tools input{ flex:1 1 180px; min-width:0; }
+  .pk-stu-list{ max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:12px; background:var(--panel-2); }
+  .pk-stu{ display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); cursor:pointer; font-size:0.88rem; }
+  .pk-stu:last-child{ border-bottom:none; }
+  .pk-stu.on{ background:var(--accent-wash); }
+  .pk-stu input{ width:18px; height:18px; accent-color:var(--signal); }
+  .pk-stu .cd-muted{ margin-left:auto; font-size:0.76rem; }
   .pk-empty{ color:var(--muted); font-size:0.86rem; padding:12px; border:1px dashed var(--line-strong); border-radius:10px; text-align:center; }
   .pk-item{ display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:8px; align-items:center; padding:6px 8px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2); }
   .pk-day{ display:flex; align-items:center; gap:4px; font-size:0.74rem; color:var(--muted); }
@@ -3951,7 +3971,7 @@
   .pk-item-btns button{ min-width:32px; min-height:32px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer; font:inherit; }
   .pk-item-btns button:disabled{ opacity:0.35; cursor:default; }
   .pk-item-btns [data-rm]:hover{ color:var(--ember); border-color:var(--ember); }
-  .pk-give{ display:grid; grid-template-columns:1.4fr 1fr; gap:10px; }
+  .pk-give{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .pk-give label{ display:block; min-width:0; }
   @media (max-width:520px){ .pk-give{ grid-template-columns:1fr; } .pk-item{ grid-template-columns:1fr auto; } .pk-item-name{ grid-column:1 / -1; grid-row:1; } }
   .pk-preview{ font-size:0.84rem; color:var(--muted); margin:14px 0 10px; line-height:1.5; }
@@ -6390,7 +6410,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   <div class="modal-box cd-modal pk-box" role="dialog" aria-modal="true" aria-labelledby="pkTitle">
     <button class="modal-close" id="pkClose" aria-label="Close">&times;</button>
     <h3 id="pkTitle">➕ New plan</h3>
-    <p class="cd-modal-sub">Pick the skills and exams, put them on days, and save. Every day becomes a homework on its own morning.</p>
+    <p class="cd-modal-sub">Start with Day 1: tick its skills and exams. Then press <b>+ Add day</b> for the next day and tick what goes on it. Every day becomes homework on its own morning.</p>
 
     <label class="field-label" for="pkName">Plan name</label>
     <input type="text" id="pkName" class="pk-input" placeholder="e.g. EST Algebra — 3 weeks" autocomplete="off">
@@ -6407,21 +6427,23 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     </div>
     <div class="pk-list" id="pkList"><div class="admin-empty">Loading…</div></div>
 
-    <div class="pk-step"><span>2</span> Put them on days <span class="cd-muted" id="pkChosenCount"></span></div>
-    <div class="pk-spread" id="pkSpread">
-      <span class="cd-muted">Quick fill:</span>
-      <button type="button" class="cd-chip" data-gap="1">One per day</button>
-      <button type="button" class="cd-chip" data-gap="2">Every 2 days</button>
-      <button type="button" class="cd-chip" data-gap="3">Every 3 days</button>
-      <button type="button" class="cd-chip" data-gap="0">All on Day 1</button>
-    </div>
+    <div class="pk-step"><span>2</span> Your days <span class="cd-muted" id="pkChosenCount"></span></div>
+    <div class="pk-days-hint" id="pkDaysHint"></div>
     <div class="pk-chosen" id="pkChosen"></div>
+    <button type="button" class="btn btn-ghost cd-small pk-add-day" id="pkAddDay">+ Add day</button>
 
-    <div class="pk-step"><span>3</span> Give it to a student now <span class="cd-muted">(optional)</span></div>
+    <div class="pk-step"><span>3</span> Give it to students now <span class="cd-muted">(optional — tick none to just save the plan)</span></div>
     <div class="pk-give">
-      <label><span class="field-label">Student</span><select id="pkStudent" class="pk-input"><option value="">— Just save the plan —</option></select></label>
       <label><span class="field-label">Start date (Day 1)</span><input type="date" id="pkStart" class="pk-input"></label>
+      <label><span class="field-label">Course</span><select id="pkStuCourse" class="pk-input"><option value="">All courses</option></select></label>
     </div>
+    <div class="pk-stu-tools">
+      <input type="search" id="pkStuSearch" class="pk-input" placeholder="🔍 Find a student…" autocomplete="off" aria-label="Find a student">
+      <button type="button" class="btn btn-ghost cd-small" id="pkStuAll">☑ Select all shown</button>
+      <button type="button" class="btn btn-ghost cd-small" id="pkStuNone">Clear</button>
+      <span class="cd-muted" id="pkStuCount">0 students</span>
+    </div>
+    <div class="pk-stu-list" id="pkStudents"></div>
 
     <div class="pk-preview" id="pkPreview" aria-live="polite"></div>
     <button type="button" class="btn btn-primary" id="pkSave" style="width:100%;">Save plan</button>
@@ -12449,7 +12471,9 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   function trackableEmbedUrl(url){
     const embed = toEmbedUrl(url);
     if(!/youtube\.com\/embed\//.test(embed)) return embed;
-    const params = ['enablejsapi=1', 'playsinline=1', 'rel=0'];
+    // controls=0: our own control bar (with the minute slider) replaces YouTube's,
+    // and YouTube's share / title / logo links are hidden or covered.
+    const params = ['enablejsapi=1', 'playsinline=1', 'rel=0', 'controls=0', 'disablekb=1', 'fs=0', 'iv_load_policy=3', 'modestbranding=1'];
     if(/^https?:/.test(location.origin)) params.push('origin=' + encodeURIComponent(location.origin));
     return embed + (embed.includes('?') ? '&' : '?') + params.join('&');
   }
@@ -12992,6 +13016,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         timeLimit: data.timeLimit || null,
         topics: data.status === 'completed' ? topicSummary(data.results) : null,
         fromPlan: data.fromPlan || null, planBy: data.planBy || null,
+        planSources: Array.isArray(data.planSources) ? data.planSources : null,
         ideaId: data.ideaId || null
       });
       if(!(currentStudent && !currentAdminRole && !currentAssistantAccount)) backfillExplanationVideos(data.title, data.questions || []);
@@ -13168,7 +13193,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       timeLimit: hw.timeLimit || null,
       topics: hw.status === 'completed' ? topicSummary(hw.results) : null,
       questionCount: (hw.questions || []).length, pdfUrl: hw.pdfUrl || null,
-      fromPlan: hw.fromPlan || null, planBy: hw.planBy || null
+      fromPlan: hw.fromPlan || null, planBy: hw.planBy || null,
+      planSources: Array.isArray(hw.planSources) ? hw.planSources : null
     }));
     const rows = await dbGetAllByIdPrefix('homework', 'idx-');
     rows.sort((a,b)=> new Date(b.ts || 0) - new Date(a.ts || 0));
@@ -15711,6 +15737,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           questions: built.questions,
           status: 'assigned', score: null, submittedAt: null,
           fromPlan: plan.name, planBy: getCurrentAnswererIdentity(),
+          planSources: entry.sources.slice(),
           ...(entry._fromBook ? { fromBook: entry._fromBook } : {}),
           ts: new Date().toISOString()
         });
@@ -18142,6 +18169,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       recWatermarkStart();
       renderRecordingParts(parts, i, showPart);
       watchSetPart(i, parts[i].url, frame);
+      if(window.recPlayerLoaded) window.recPlayerLoaded(parts[i].url);
     };
     beginWatchTracking(currentStudent.username, recordingKeyFor('session', sessionId), record.topic || 'Session recording', parts.length);
     if(parts.length > 0) showPart(0);
@@ -18229,6 +18257,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       recWatermarkStart();
       renderRecordingParts(parts, i, showPart);
       watchSetPart(i, parts[i].url, frame);
+      if(window.recPlayerLoaded) window.recPlayerLoaded(parts[i].url);
     };
     beginWatchTracking(currentStudent.username, recordingKeyFor('lesson', title || url), title || 'Lesson', parts.length);
     showPart(0);
@@ -18447,6 +18476,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     // Clearing the src actually stops playback — just hiding the modal
     // leaves the video running in the background.
     endWatchTracking();
+    if(window.recPlayerClosed) window.recPlayerClosed();
     document.getElementById('recordingPlayerFrame').removeAttribute('allow');
     document.getElementById('recordingPlayerFrame').src = '';
     document.getElementById('recordingPartTabs').innerHTML = '';
@@ -18870,6 +18900,41 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     return Date.now() >= when.getTime();
   }
 
+  // The lesson recording(s) for a plan homework: from the skills/exams the
+  // plan picked (newer homework remembers them), or by matching the
+  // homework's name to a skill or exam (homework made before that).
+  function hwLessonRecording(entry, skIdx, exIdx){
+    const norm = t => String(t || '').trim().toLowerCase();
+    const found = [];
+    const add = (name, url) => { if(url && !found.some(f => f.url === url)) found.push({ name, url }); };
+    if(Array.isArray(entry.planSources) && entry.planSources.length){
+      entry.planSources.forEach(v => {
+        const [kind, id] = String(v).split(':');
+        if(kind === 'skill'){ const sk = skIdx.find(x => x.id === id); if(sk) add(sk.skill, sk.recordingUrl); }
+        else if(kind === 'exam'){ const ex = exIdx.find(x => x.id === id); if(ex) add(ex.title, ex.recordingUrl); }
+      });
+    } else {
+      let t = String(entry.title || '');
+      while(/^retake:\s*/i.test(t)) t = t.replace(/^retake:\s*/i, '');
+      const names = [t];
+      if(t.includes(' — ')) names.push(t.split(' — ').slice(1).join(' — '));
+      names.slice().forEach(n => { const m = n.match(/^(.*) \+\d+ more$/); if(m) names.push(m[1]); });
+      for(const n of names){
+        const sk = skIdx.find(x => norm(x.skill) === norm(n) && x.recordingUrl);
+        if(sk){ add(sk.skill, sk.recordingUrl); break; }
+        const ex = exIdx.find(x => norm(x.title) === norm(n) && x.recordingUrl);
+        if(ex){ add(ex.title, ex.recordingUrl); break; }
+      }
+    }
+    if(!found.length) return null;
+    if(found.length === 1) return { url: found[0].url, title: found[0].name };
+    // Several skills with videos: one player, one tab per video
+    const lines = [];
+    found.forEach(f => parseRecordingParts(f.url).forEach((p, i, all) =>
+      lines.push(`${f.name}${all.length > 1 ? ' — ' + p.label : ''} | ${p.url}`)));
+    return { url: lines.join('\n'), title: entry.title || found[0].name };
+  }
+
   async function renderStudentHomework(){
     if(!currentStudent) return;
     const list = document.getElementById('hwList');
@@ -18920,6 +18985,16 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       });
     }
 
+    // Plan homework whose skill (or exam) has a lesson recording gets a
+    // "Watch the lesson" button next to Start homework.
+    let lessonFor = () => null;
+    if(mine.some(e => e.status !== 'completed' && e.fromPlan)){
+      try{
+        const [skIdx, exIdx] = await Promise.all([fetchSkillsIndex(), fetchExamsIndex()]);
+        lessonFor = entry => hwLessonRecording(entry, skIdx, exIdx);
+      }catch(err){}
+    }
+
     list.innerHTML = '';
     mine.forEach(entry=>{
       const isCompleted = entry.status === 'completed';
@@ -18959,8 +19034,9 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       row.style.flexWrap = 'wrap';
 
       let statusHtml;
+      const lesson = (!isCompleted && entry.fromPlan) ? lessonFor(entry) : null;
       if(!isCompleted){
-        statusHtml = `${entry.pdfUrl ? `<a href="${esc(entry.pdfUrl)}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:6px 14px; font-size:0.82rem; text-decoration:none;">📄 PDF</a>` : ''}<button class="btn btn-ghost start-hw-btn" style="padding:6px 14px; font-size:0.82rem;">Start homework</button>`;
+        statusHtml = `${lesson ? `<button class="btn btn-ghost hw-watch-btn" style="padding:6px 14px; font-size:0.82rem;">🎬 Watch the lesson</button>` : ''}${entry.pdfUrl ? `<a href="${esc(entry.pdfUrl)}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:6px 14px; font-size:0.82rem; text-decoration:none;">📄 PDF</a>` : ''}<button class="btn btn-ghost start-hw-btn" style="padding:6px 14px; font-size:0.82rem;">Start homework</button>`;
       } else if(needsRetake){
         statusHtml = `
           <span class="hw-mark">${entry.score ? `${entry.score.correct}/${entry.score.total} (${entry.score.pct}%)` : ''}</span>
@@ -18977,6 +19053,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         <span class="hw-title">${esc(entry.title || '')}${entry.timeLimit ? ` <span class="timed-badge">⏱ ${entry.timeLimit} min</span>` : ''}</span>
         ${statusHtml}
       `;
+      if(lesson) row.querySelector('.hw-watch-btn').addEventListener('click', ()=> openLessonRecording(lesson.url, lesson.title));
       if(!isCompleted){
         row.querySelector('.start-hw-btn').addEventListener('click', async ()=>{
           const btn = row.querySelector('.start-hw-btn');
@@ -24269,6 +24346,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           ${!isAssistant ? `<button class="student-action-btn accept-btn" ${status==='approved' ? 'disabled' : ''}>Accept</button>` : ''}
           ${!isAssistant ? `<button class="student-action-btn decline-btn" ${status==='declined' ? 'disabled' : ''}>Decline</button>` : ''}
           <button class="student-action-btn analysis-btn">Analysis</button>
+          ${currentAdminRole === 'admin' ? `<button class="student-action-btn history-btn" title="Everything this student has done since joining, and their expected score">📜 Full history</button>` : ''}
           ${!isAssistant ? `<button class="student-action-btn lesson-credits-btn" title="Give this student lesson-recording views">🎬 ${typeof s.lessonViewCredits === 'number' ? `${Math.max(0, s.lessonViewCredits - (s.lessonViewsUsed || 0))}/${s.lessonViewCredits} views` : 'Views: ∞'}</button>` : ''}
           ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="student-action-btn" style="color:var(--success);border-color:var(--success);text-decoration:none;display:inline-block;">WhatsApp</a>` : ''}
           ${!isAssistant ? `<button class="student-action-btn exam-date-btn" title="Only if this student sits a different date from the rest of their course">📅 ${s.examDate ? new Date(s.examDate + 'T00:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'}) : 'Exam date'}</button>` : ''}
@@ -24412,6 +24490,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         await renderAdminStudents();
       });
       tr.querySelector('.analysis-btn').addEventListener('click', ()=> openStudentAnalysis(s.username));
+      const histBtn = tr.querySelector('.history-btn');
+      if(histBtn) histBtn.addEventListener('click', ()=> openStudentHistory(s.username));
       tr.querySelector('.delete-student-btn')?.addEventListener('click', async ()=>{
         if(!confirm(`Remove student account "${s.username}"?`)) return;
         await deleteStudentAccount(s.username);
@@ -27328,13 +27408,17 @@ $$);`;
      the admin's Course Plans, so it shows everywhere plans are used.
      ===================================================================== */
   let pkOptions = [], pkItems = [], pkKind = 'all', pkEditId = null, pkEditPlan = null, pkPlans = [], pkAfterSave = null;
+  // Days are made by hand: Day 1 exists from the start, "+ Add day" makes the
+  // next one, and whatever is ticked goes into the selected day.
+  let pkDays = [1], pkActive = 1;
+  let pkStudentsAll = [], pkSel = new Set();
   const PK_KINDS = [['all', 'All'], ['skill', '🧠 Skills'], ['exam', '📝 Exams'], ['book', '📚 Books']];
   const pkIcon = k => k === 'skill' ? '🧠' : k === 'exam' ? '📝' : '📚';
 
   async function openPlanMaker(opts){
     opts = opts || {};
     pkEditId = opts.planId || null; pkAfterSave = opts.onSaved || null;
-    pkItems = []; pkKind = 'all';
+    pkItems = []; pkKind = 'all'; pkDays = [1]; pkActive = 1; pkSel = new Set();
     const modal = document.getElementById('pkModal');
     document.getElementById('pkTitle').textContent = pkEditId ? '✏️ Edit plan' : '➕ New plan';
     document.getElementById('pkSave').textContent = pkEditId ? 'Save changes' : 'Save plan';
@@ -27355,11 +27439,17 @@ $$);`;
     if(pkEditPlan){
       document.getElementById('pkNameHint').textContent = "The name can't change — students' progress is linked to it.";
       pkEditPlan.entries.forEach(en => planEntrySources(en).forEach(v => pkItems.push({ value: v, day: en.day })));
+      pkDays = [...new Set(pkEditPlan.entries.map(en => en.day))].sort((a, b) => a - b);
+      if(!pkDays.length) pkDays = [1];
+      pkActive = pkDays[pkDays.length - 1];
     }
-    const approved = students.filter(s => s && s.username && s.status === 'approved').sort((a, b) => a.username.localeCompare(b.username));
-    const sel = document.getElementById('pkStudent');
-    sel.innerHTML = '<option value="">— Just save the plan —</option>' + approved.map(s => `<option value="${esc(s.username)}">${esc(s.username)}${s.course ? ` · ${esc(s.course)}` : ''}</option>`).join('');
-    sel.value = opts.student && approved.some(s => s.username === opts.student) ? opts.student : '';
+    pkStudentsAll = students.filter(s => s && s.username && s.status === 'approved').sort((a, b) => a.username.localeCompare(b.username));
+    if(opts.student && pkStudentsAll.some(s => s.username === opts.student)) pkSel.add(opts.student);
+    const cs = document.getElementById('pkStuCourse');
+    const courseNames = [...new Set(pkStudentsAll.map(s => s.course).filter(Boolean))].sort();
+    cs.innerHTML = '<option value="">All courses</option>' + courseNames.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    cs.value = ''; document.getElementById('pkStuSearch').value = '';
+    pkRenderStudents();
     pkRenderKinds(); pkRenderList(); pkRenderChosen();
     if(!pkEditPlan) setTimeout(()=> name.focus(), 60);
   }
@@ -27395,48 +27485,104 @@ $$);`;
       pkRenderList(); pkRenderChosen();
     }));
   }
-  // New picks go on the day after the last one, so ticking in order makes a ready plan.
+  // New picks go into the day that's selected (Day 1 to begin with).
   function pkAdd(values){
     values.forEach(v => {
       if(pkItems.some(i => i.value === v)) return;
-      const last = pkItems.length ? Math.max(...pkItems.map(i => i.day)) : 0;
-      pkItems.push({ value: v, day: last + 1 });
+      pkItems.push({ value: v, day: pkActive });
     });
   }
+  document.getElementById('pkAddDay').addEventListener('click', ()=>{
+    const next = (pkDays.length ? Math.max(...pkDays) : 0) + 1;
+    pkDays.push(next); pkActive = next;
+    pkRenderChosen();
+    const box = document.querySelector(`#pkChosen .pk-dbox[data-day="${next}"]`);
+    if(box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  // ---- step 3: students ----
+  function pkShownStudents(){
+    const c = document.getElementById('pkStuCourse').value, q = cdNorm(document.getElementById('pkStuSearch').value);
+    return pkStudentsAll.filter(s => (!c || s.course === c) && (!q || cdNorm(s.username).includes(q)));
+  }
+  function pkRenderStudents(){
+    const list = pkShownStudents();
+    document.getElementById('pkStudents').innerHTML = list.length ? list.map(s => `
+      <label class="pk-stu${pkSel.has(s.username) ? ' on' : ''}">
+        <input type="checkbox" value="${esc(s.username)}"${pkSel.has(s.username) ? ' checked' : ''}>
+        <span>${esc(s.username)}</span><span class="cd-muted">${esc(s.course || '')}</span>
+      </label>`).join('') : '<div class="admin-empty">No approved students here.</div>';
+    document.querySelectorAll('#pkStudents input').forEach(cb => cb.addEventListener('change', ()=>{
+      cb.checked ? pkSel.add(cb.value) : pkSel.delete(cb.value);
+      cb.closest('.pk-stu').classList.toggle('on', cb.checked);
+      pkStuCount();
+    }));
+    pkStuCount();
+  }
+  function pkStuCount(){
+    document.getElementById('pkStuCount').textContent = pkSel.size ? `${pkSel.size} student${pkSel.size === 1 ? '' : 's'} selected` : 'No students — plan is just saved';
+    pkPreview();
+  }
+  document.getElementById('pkStuCourse').addEventListener('change', pkRenderStudents);
+  document.getElementById('pkStuSearch').addEventListener('input', pkRenderStudents);
+  document.getElementById('pkStuAll').addEventListener('click', ()=>{ pkShownStudents().forEach(s => pkSel.add(s.username)); pkRenderStudents(); });
+  document.getElementById('pkStuNone').addEventListener('click', ()=>{ pkSel.clear(); pkRenderStudents(); });
   document.getElementById('pkSearch').addEventListener('input', pkRenderList);
   document.getElementById('pkAllShown').addEventListener('click', ()=>{ pkAdd(pkShown().map(o => o.value)); pkRenderList(); pkRenderChosen(); });
-  document.querySelectorAll('#pkSpread [data-gap]').forEach(b => b.addEventListener('click', ()=>{
-    const gap = Number(b.dataset.gap);
-    pkItems.forEach((it, i) => { it.day = gap ? 1 + i * gap : 1; });
-    pkRenderChosen();
-  }));
 
   function pkRenderChosen(){
     const el = document.getElementById('pkChosen');
-    document.getElementById('pkChosenCount').textContent = pkItems.length ? `· ${pkItems.length} chosen` : '';
-    document.getElementById('pkSpread').hidden = pkItems.length < 2;
-    el.innerHTML = pkItems.length ? pkItems.map((it, i) => `
-      <div class="pk-item" data-i="${i}">
-        <label class="pk-day"><span>Day</span><input type="number" min="1" max="365" value="${it.day}" aria-label="Day for ${esc(pkLabel(it.value))}"></label>
-        <span class="pk-item-name">${pkIcon(pkKindOf(it.value))} ${esc(pkLabel(it.value))}</span>
-        <span class="pk-item-btns">
-          <button type="button" data-mv="-1" aria-label="Move up"${i === 0 ? ' disabled' : ''}>↑</button>
-          <button type="button" data-mv="1" aria-label="Move down"${i === pkItems.length - 1 ? ' disabled' : ''}>↓</button>
-          <button type="button" data-rm aria-label="Remove">✕</button>
-        </span>
-      </div>`).join('') : '<div class="pk-empty">Tick skills or exams above — they appear here.</div>';
-    el.querySelectorAll('.pk-item').forEach(row => {
-      const i = Number(row.dataset.i);
-      row.querySelector('input').addEventListener('input', e => { const v = parseInt(e.target.value, 10); if(v > 0) { pkItems[i].day = Math.min(365, v); pkPreview(); } });
-      row.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', ()=>{
-        const j = i + Number(b.dataset.mv); if(j < 0 || j >= pkItems.length) return;
-        // Swap the items but keep the days where they were, so ↑/↓ just changes the order.
-        const di = pkItems[i].day, dj = pkItems[j].day;
-        [pkItems[i], pkItems[j]] = [pkItems[j], pkItems[i]];
-        pkItems[i].day = di; pkItems[j].day = dj;
+    pkDays = [...new Set([...pkDays, ...pkItems.map(i => i.day)])].sort((a, b) => a - b);
+    if(!pkDays.includes(pkActive)) pkActive = pkDays[pkDays.length - 1] || 1;
+    document.getElementById('pkChosenCount').textContent = pkItems.length ? `· ${pkItems.length} chosen on ${pkDays.length} day${pkDays.length === 1 ? '' : 's'}` : '';
+    document.getElementById('pkDaysHint').innerHTML = `Ticking adds to <b>Day ${pkActive}</b>. Tap another day to fill that one instead.`;
+    el.innerHTML = pkDays.map(d => {
+      const items = pkItems.map((it, i) => ({ ...it, i })).filter(it => it.day === d);
+      return `<div class="pk-dbox${d === pkActive ? ' active' : ''}" data-day="${d}">
+        <div class="pk-dhead">
+          <b>Day</b>
+          <label class="pk-day"><input type="number" min="1" max="365" value="${d}" aria-label="Day number"></label>
+          ${d === pkActive ? '<span class="pk-dsel">✓ adding here</span>' : ''}
+          <span class="cd-muted">${items.length} homework${items.length === 1 ? '' : 's'}</span>
+          ${pkDays.length > 1 ? '<button type="button" class="pk-drm" aria-label="Remove this day">✕ Remove day</button>' : ''}
+        </div>
+        <div class="pk-ditems">${items.length ? items.map(it => `
+          <div class="pk-item" data-i="${it.i}">
+            <span class="pk-item-name" style="grid-column:1 / 3;">${pkIcon(pkKindOf(it.value))} ${esc(pkLabel(it.value))}</span>
+            <span class="pk-item-btns"><button type="button" data-rm aria-label="Remove">✕</button></span>
+          </div>`).join('') : `<div class="pk-dempty">${d === pkActive ? 'Tick skills or exams above to put them on this day.' : 'Nothing on this day yet.'}</div>`}</div>
+      </div>`;
+    }).join('');
+    el.querySelectorAll('.pk-dbox').forEach(box => {
+      const d = Number(box.dataset.day);
+      box.addEventListener('click', e => {
+        if(e.target.closest('button, input')) return;
+        if(pkActive !== d){ pkActive = d; pkRenderChosen(); }
+      });
+      const num = box.querySelector('.pk-dhead input');
+      num.addEventListener('change', ()=>{
+        const v = Math.min(365, parseInt(num.value, 10));
+        if(!(v > 0) || v === d){ num.value = d; return; }
+        if(pkDays.includes(v) && !confirm(`Day ${v} already exists. Put this day's homework on Day ${v} too?`)){ num.value = d; return; }
+        pkItems.forEach(it => { if(it.day === d) it.day = v; });
+        pkDays = pkDays.filter(x => x !== d); if(!pkDays.includes(v)) pkDays.push(v);
+        if(pkActive === d) pkActive = v;
         pkRenderChosen();
+      });
+      const rmDay = box.querySelector('.pk-drm');
+      if(rmDay) rmDay.addEventListener('click', ()=>{
+        const n = pkItems.filter(it => it.day === d).length;
+        if(n && !confirm(`Remove Day ${d} and its ${n} homework${n === 1 ? '' : 's'}?`)) return;
+        pkItems = pkItems.filter(it => it.day !== d);
+        pkDays = pkDays.filter(x => x !== d);
+        if(!pkDays.length) pkDays = [1];
+        if(pkActive === d) pkActive = pkDays[pkDays.length - 1];
+        pkRenderList(); pkRenderChosen();
+      });
+      box.querySelectorAll('.pk-item [data-rm]').forEach(btn => btn.addEventListener('click', ()=>{
+        const i = Number(btn.closest('.pk-item').dataset.i);
+        pkItems.splice(i, 1); pkRenderList(); pkRenderChosen();
       }));
-      row.querySelector('[data-rm]').addEventListener('click', ()=>{ pkItems.splice(i, 1); pkRenderList(); pkRenderChosen(); });
     });
     pkPreview();
   }
@@ -27451,7 +27597,8 @@ $$);`;
     if(!entries.length){ el.textContent = ''; return; }
     const last = entries[entries.length - 1].day;
     const hw = pkItems.length;
-    el.innerHTML = `<b>${hw} homework${hw === 1 ? '' : 's'}</b> over <b>${last} day${last === 1 ? '' : 's'}</b>: ` +
+    el.innerHTML = `<b>${hw} homework${hw === 1 ? '' : 's'}</b> over <b>${last} day${last === 1 ? '' : 's'}</b>` +
+      (pkSel.size ? ` for <b>${pkSel.size} student${pkSel.size === 1 ? '' : 's'}</b>` : '') + ': ' +
       entries.slice(0, 6).map(e => `Day ${e.day} — ${e.sources.map(v => esc(pkLabel(v))).join(' + ')}`).join(' · ') + (entries.length > 6 ? ' · …' : '');
   }
 
@@ -27463,8 +27610,9 @@ $$);`;
     if(!pkEditPlan && pkPlans.some(p => cdNorm(p.name) === cdNorm(name))){ hint.textContent = 'There is already a plan with this name — pick another name.'; return; }
     const entries = pkEntries();
     if(!entries.length){ hint.textContent = 'Choose at least one skill or exam.'; return; }
-    const student = document.getElementById('pkStudent').value, startRaw = document.getElementById('pkStart').value;
-    if(student && !startRaw){ hint.textContent = 'Pick the start date.'; return; }
+    const students = [...pkSel], startRaw = document.getElementById('pkStart').value;
+    const student = students.length === 1 ? students[0] : (students.length ? students.join(', ') : '');
+    if(students.length && !startRaw){ hint.textContent = 'Pick the start date (Day 1).'; return; }
     btn.disabled = true; btn.textContent = 'Saving…';
     const who = getCurrentAnswererIdentity();
     const id = pkEditPlan ? pkEditPlan.id : generateId('plan');
@@ -27473,14 +27621,16 @@ $$);`;
     invalidateDbCache('plans');
     if(!ok){ btn.disabled = false; btn.textContent = pkEditPlan ? 'Save changes' : 'Save plan'; hint.textContent = 'Could not save — check your connection and try again.'; return; }
     let msg = `✓ “${name}” saved.`;
-    if(student){
-      const { created, skipped } = await applyPlanToStudents({ id, ...plan }, [student], new Date(startRaw + 'T00:00:00'),
-        (n, total) => { btn.textContent = `Giving it to ${student}… (${n}/${total})`; });
-      msg += created ? ` ${created} homework${created === 1 ? '' : 's'} scheduled for ${student}${skipped ? ` (${skipped} skipped — empty)` : ''}.` : ` Nothing was scheduled for ${student} — the skills or exams may be empty.`;
+    if(students.length){
+      const who2 = students.length === 1 ? students[0] : `${students.length} students`;
+      const { created, skipped } = await applyPlanToStudents({ id, ...plan }, students, new Date(startRaw + 'T00:00:00'),
+        (n, total) => { btn.textContent = `Giving it to ${who2}… (${n}/${total})`; });
+      msg += created ? ` ${created} homework${created === 1 ? '' : 's'} scheduled for ${who2}${skipped ? ` (${skipped} skipped — empty)` : ''}.` : ` Nothing was scheduled for ${who2} — the skills or exams may be empty.`;
+      for(const u of students){ try{ await refreshDashboardIfSignedInAs(u); }catch(e){} }
     }
     hint.className = 'cd-hint good'; hint.textContent = msg;
     btn.textContent = '✓ Saved';
-    if(pkAfterSave) await pkAfterSave({ id, ...plan }, student);
+    if(pkAfterSave) await pkAfterSave({ id, ...plan }, students.length ? student : '');
     setTimeout(closePlanMaker, 1300);
   });
 
@@ -30536,6 +30686,467 @@ function scWire(){
     }
 
     window.renderFinancialPanel = function(){ wire(); render(); };
+  })();
+</script>
+
+<style>
+  /* ---------------- YouTube player: own controls, no way out to YouTube ---------------- */
+  #ytBar{ position:absolute; left:0; right:0; bottom:0; z-index:5; display:none; align-items:center; gap:8px; padding:18px 12px 10px;
+    background:linear-gradient(to top, rgba(0,0,0,.92), rgba(0,0,0,.65) 60%, transparent); color:#fff; font:600 13px/1 Inter, sans-serif; }
+  #recordingPlayerWrap.yt-mode #ytBar{ display:flex; }
+  #ytBar button{ background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.22); color:#fff; border-radius:8px; height:34px; min-width:38px; padding:0 9px; font:inherit; cursor:pointer; flex:0 0 auto; }
+  #ytBar button:hover{ background:rgba(255,255,255,.22); }
+  #ytBar .yt-seek-wrap{ position:relative; flex:1 1 auto; min-width:60px; display:flex; align-items:center; }
+  #ytSeek{ width:100%; accent-color:#ff4d4d; height:22px; cursor:pointer; margin:0; }
+  #ytSeekTip{ position:absolute; bottom:28px; transform:translateX(-50%); background:#000; color:#fff; padding:4px 8px; border-radius:6px; font-size:12px; white-space:nowrap; pointer-events:none; display:none; }
+  #ytTime{ white-space:nowrap; font-variant-numeric:tabular-nums; flex:0 0 auto; }
+  #ytRate{ background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.22); border-radius:8px; height:34px; padding:0 4px; font:inherit; flex:0 0 auto; }
+  #ytRate option{ color:#000; }
+  /* Covers the video title, channel, "Share" and "Watch later" at the top -- always. */
+  #ytTopGuard{ position:absolute; top:0; left:0; right:0; height:72px; z-index:4; display:none; }
+  #recordingPlayerWrap.yt-mode #ytTopGuard{ display:block; }
+  /* After the video has started, the whole picture is covered: no clicking through to
+     YouTube, no right-click "copy video URL". Taps on it play / pause instead. */
+  #ytShield{ position:absolute; inset:0; z-index:4; display:none; cursor:pointer; }
+  #recordingPlayerWrap.yt-mode.yt-started #ytShield{ display:block; }
+  #ytNotice{ position:absolute; left:50%; top:16px; transform:translateX(-50%); z-index:6; display:none; background:rgba(0,0,0,.85); color:#fff;
+    padding:8px 12px; border-radius:10px; font:600 13px/1.3 Inter, sans-serif; white-space:nowrap; align-items:center; gap:10px; }
+  #ytNotice button{ background:#fff; color:#000; border:0; border-radius:7px; padding:5px 10px; font:inherit; cursor:pointer; }
+  #driveSeekNote{ display:none; color:var(--muted); font-size:0.82rem; margin:-6px 0 10px; }
+  @media (max-width:560px){
+    #ytBar{ gap:6px; padding:16px 8px 8px; font-size:12px; }
+    #ytBar button{ height:32px; min-width:34px; padding:0 7px; }
+    #ytBar .yt-skip-b{ display:none; }
+    #ytRate{ height:32px; }
+  }
+</style>
+<script>
+  /* =====================================================================
+     YOUTUBE PLAYER — our own controls on top of an unlisted YouTube video
+     - A real slider to jump to any minute (shows the time while dragging)
+     - YouTube's own buttons (title, Share, Watch on YouTube, logo) are
+       hidden or covered, so students can't get the video's YouTube link
+     - Remembers where the student stopped, and if the player drops in the
+       middle of the video it jumps straight back to that point
+     Google Drive videos keep Drive's own player (Drive doesn't let another
+     website control it), with a note pointing to Drive's seek bar.
+     ===================================================================== */
+  (function(){
+    const wrap = document.getElementById('recordingPlayerWrap');
+    const frame = document.getElementById('recordingPlayerFrame');
+    if(!wrap || !frame) return;
+
+    // ---- extra elements inside the player ----
+    wrap.insertAdjacentHTML('beforeend', `
+      <div id="ytTopGuard" aria-hidden="true"></div>
+      <div id="ytShield" aria-hidden="true"></div>
+      <div id="ytNotice" role="status"></div>
+      <div id="ytBar">
+        <button type="button" id="ytPlay" aria-label="Play">▶</button>
+        <button type="button" class="yt-skip-b" id="ytBack" aria-label="Back 10 seconds">⟲ 10</button>
+        <button type="button" class="yt-skip-b" id="ytFwd" aria-label="Forward 10 seconds">10 ⟳</button>
+        <div class="yt-seek-wrap"><input type="range" id="ytSeek" min="0" max="1000" value="0" step="1" aria-label="Jump to a minute"><span id="ytSeekTip"></span></div>
+        <span id="ytTime">0:00 / 0:00</span>
+        <select id="ytRate" aria-label="Speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+      </div>`);
+    const note = document.createElement('div');
+    note.id = 'driveSeekNote';
+    note.textContent = 'To jump to a minute, tap the video and use the bar at the bottom of the player.';
+    wrap.insertAdjacentElement('afterend', note);
+
+    const $ = id => document.getElementById(id);
+    const playBtn = $('ytPlay'), seek = $('ytSeek'), tip = $('ytSeekTip'), timeEl = $('ytTime'), notice = $('ytNotice');
+
+    let player = null, vid = null, dur = 0, lastGood = 0, started = false, playing = false;
+    let dragging = false, poll = null, resumeAt = null, recovering = 0, lastSave = 0;
+
+    const fmt = s => {
+      s = Math.max(0, Math.floor(s || 0));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+      return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+    };
+    const posKey = () => `rec-pos:${vid}`;
+    const savedPos = () => { try{ return parseFloat(localStorage.getItem(posKey())) || 0; }catch(e){ return 0; } };
+    const savePos = t => { try{ localStorage.setItem(posKey(), String(Math.floor(t))); }catch(e){} };
+    const youTubeId = url => { const m = String(url || '').match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([\w-]{6,})/); return m ? m[1] : null; };
+
+    function showNotice(html, ms){
+      notice.innerHTML = html; notice.style.display = 'flex';
+      clearTimeout(showNotice.t);
+      if(ms) showNotice.t = setTimeout(()=>{ notice.style.display = 'none'; }, ms);
+    }
+    function hideNotice(){ notice.style.display = 'none'; }
+
+    let apiPromise = null;
+    function loadApi(){
+      if(window.YT && window.YT.Player) return Promise.resolve();
+      if(apiPromise) return apiPromise;
+      apiPromise = new Promise(resolve => {
+        const prev = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = function(){ if(typeof prev === 'function') try{ prev(); }catch(e){} resolve(); };
+        const s = document.createElement('script');
+        s.src = 'https://www.youtube.com/iframe_api';
+        document.head.appendChild(s);
+      });
+      return apiPromise;
+    }
+
+    function setPlayingUi(){
+      playBtn.textContent = playing ? '❚❚' : '▶';
+      playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    }
+    function updateUi(){
+      if(!player || typeof player.getCurrentTime !== 'function') return;
+      let t = 0;
+      try{ t = player.getCurrentTime() || 0; dur = player.getDuration() || dur; }catch(e){ return; }
+      if(!dragging && dur > 0) seek.value = String(Math.round(t / dur * 1000));
+      timeEl.textContent = `${fmt(t)} / ${fmt(dur)}`;
+      if(playing && t > 1){
+        lastGood = t;
+        if(Date.now() - lastSave > 4000){ savePos(t); lastSave = Date.now(); }
+      }
+    }
+
+    function onState(e){
+      const S = window.YT.PlayerState;
+      if(e.data === S.PLAYING){
+        playing = true;
+        if(!started){ started = true; wrap.classList.add('yt-started'); }
+        if(resumeAt !== null){
+          const to = resumeAt; resumeAt = null;
+          try{ if(player.getCurrentTime() < to - 5) player.seekTo(to, true); }catch(e){}
+        }
+      } else if(e.data === S.PAUSED){
+        playing = false;
+        updateUi(); savePos(lastGood);
+      } else if(e.data === S.ENDED){
+        playing = false;
+        // A real ending: forget the saved place. An "ending" halfway through
+        // is the player dropping -- go straight back to where they were.
+        if(dur > 0 && lastGood < dur - 15) recover();
+        else { try{ localStorage.removeItem(posKey()); }catch(err){} }
+      } else if(e.data === S.UNSTARTED && started && lastGood > 10){
+        // The player reset itself mid-video
+        recover();
+      }
+      setPlayingUi();
+    }
+
+    function recover(){
+      if(!player || Date.now() - recovering < 5000) return;
+      recovering = Date.now();
+      const to = lastGood;
+      showNotice(`Picking up again at ${fmt(to)}…`, 3500);
+      try{ player.seekTo(to, true); player.playVideo(); }catch(e){ reload(to); }
+    }
+    function reload(at){
+      // Hard reset: reload the video and continue from the same second
+      resumeAt = at || lastGood;
+      const src = frame.src;
+      frame.src = '';
+      setTimeout(()=>{ frame.src = src; attach(); }, 150);
+    }
+
+    function attach(){
+      loadApi().then(()=>{
+        if(!wrap.classList.contains('yt-mode')) return;
+        player = new window.YT.Player('recordingPlayerFrame', {
+          events: {
+            onReady: ()=>{
+              try{ dur = player.getDuration() || 0; }catch(e){}
+              updateUi();
+              try{ player.setPlaybackRate(parseFloat($('ytRate').value) || 1); }catch(e){}
+            },
+            onStateChange: onState,
+            onError: ()=>{
+              showNotice(`The video stopped loading. <button type="button" id="ytRetry">Try again</button>`);
+              const r = $('ytRetry'); if(r) r.onclick = ()=>{ hideNotice(); reload(lastGood); };
+            }
+          }
+        });
+        clearInterval(poll);
+        poll = setInterval(updateUi, 500);
+      });
+    }
+
+    // Called every time a part is put in the player
+    window.recPlayerLoaded = function(url){
+      teardown(true);
+      const id = youTubeId(url);
+      if(!id){
+        wrap.classList.remove('yt-mode', 'yt-started');
+        note.style.display = /drive\.google\.com/.test(url || '') ? 'block' : 'none';
+        return;
+      }
+      note.style.display = 'none';
+      vid = id;
+      wrap.classList.add('yt-mode');
+      wrap.classList.remove('yt-started');
+      seek.value = '0'; timeEl.textContent = '0:00 / 0:00';
+      const saved = savedPos();
+      if(saved > 20){
+        resumeAt = saved;
+        showNotice(`Continues from ${fmt(saved)} <button type="button" id="ytFromStart">Start over</button>`, 9000);
+        const b = $('ytFromStart'); if(b) b.onclick = ()=>{ resumeAt = null; lastGood = 0; try{ localStorage.removeItem(posKey()); }catch(e){} hideNotice(); try{ if(player && started) player.seekTo(0, true); }catch(e){} };
+      }
+      attach();
+    };
+
+    function teardown(keepClasses){
+      clearInterval(poll); poll = null;
+      if(playing || lastGood > 0) savePos(lastGood);
+      player = null; dur = 0; lastGood = 0; started = false; playing = false; resumeAt = null; recovering = 0;
+      hideNotice(); setPlayingUi();
+      if(!keepClasses) wrap.classList.remove('yt-mode', 'yt-started');
+    }
+    window.recPlayerClosed = function(){ teardown(false); note.style.display = 'none'; };
+
+    // ---- controls ----
+    const toggle = ()=>{
+      if(!player) return;
+      try{ playing ? player.pauseVideo() : player.playVideo(); }catch(e){}
+    };
+    playBtn.addEventListener('click', toggle);
+    $('ytShield').addEventListener('click', toggle);
+    const skip = d => { if(!player) return; try{ const t = player.getCurrentTime() + d; player.seekTo(Math.max(0, Math.min(dur - 1, t)), true); lastGood = Math.max(0, t); }catch(e){} };
+    $('ytBack').addEventListener('click', ()=> skip(-10));
+    $('ytFwd').addEventListener('click', ()=> skip(10));
+    $('ytRate').addEventListener('change', e => { try{ player && player.setPlaybackRate(parseFloat(e.target.value)); }catch(err){} });
+    const showTip = ()=>{
+      const t = (parseInt(seek.value, 10) / 1000) * dur;
+      tip.textContent = fmt(t);
+      tip.style.left = (parseInt(seek.value, 10) / 10) + '%';
+      tip.style.display = 'block';
+      timeEl.textContent = `${fmt(t)} / ${fmt(dur)}`;
+    };
+    seek.addEventListener('input', ()=>{ dragging = true; showTip(); });
+    seek.addEventListener('change', ()=>{
+      const t = (parseInt(seek.value, 10) / 1000) * dur;
+      dragging = false; tip.style.display = 'none';
+      if(!player || !dur) return;
+      try{ player.seekTo(t, true); if(!started) player.playVideo(); }catch(e){}
+      lastGood = t; savePos(t);
+    });
+    ['pointerup', 'touchend', 'mouseleave'].forEach(ev => seek.addEventListener(ev, ()=>{ if(!dragging) tip.style.display = 'none'; }));
+    wrap.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('keydown', e => {
+      if(!wrap.classList.contains('yt-mode') || !document.getElementById('recordingModal').classList.contains('open')) return;
+      if(/INPUT|SELECT|TEXTAREA/.test((e.target && e.target.tagName) || '') && e.target !== seek) return;
+      if(e.key === ' ' || e.key === 'k'){ e.preventDefault(); toggle(); }
+      else if(e.key === 'ArrowLeft' && e.target !== seek){ e.preventDefault(); skip(-10); }
+      else if(e.key === 'ArrowRight' && e.target !== seek){ e.preventDefault(); skip(10); }
+    });
+    window.addEventListener('pagehide', ()=>{ if(lastGood > 0) savePos(lastGood); });
+  })();
+</script>
+
+<style>
+  /* ---------------- STUDENT FULL HISTORY (main admin) ---------------- */
+  #studentHistoryModal .modal-box{ max-width:980px; width:100%; max-height:92vh; overflow-y:auto; }
+  .sh-sub{ color:var(--muted); font-size:0.86rem; margin:-4px 0 16px; }
+  .sh-cards{ display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:18px; }
+  .sh-card{ background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .sh-card span{ display:block; font-size:0.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; }
+  .sh-card b{ display:block; font-size:1.25rem; margin-top:5px; }
+  .sh-card small{ display:block; color:var(--muted); font-size:0.76rem; margin-top:3px; line-height:1.35; }
+  .sh-card.big{ grid-column:span 2; border-color:var(--signal); }
+  .sh-card.big b{ font-size:1.6rem; }
+  @media (max-width:560px){ .sh-card.big{ grid-column:auto; } }
+  .sh-tools{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .sh-chip{ border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:999px; padding:6px 12px; font:inherit; font-size:0.82rem; cursor:pointer; }
+  .sh-chip.active{ border-color:var(--signal); background:var(--accent-wash); }
+  .sh-order{ margin-left:auto; }
+  .sh-month{ font-size:0.78rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; margin:16px 0 6px; }
+  .sh-row{ display:grid; grid-template-columns:28px 92px minmax(0,1fr) auto; gap:10px; align-items:center; padding:9px 10px; border-bottom:1px solid var(--line); font-size:0.88rem; }
+  .sh-row .sh-ic{ font-size:1.05rem; text-align:center; }
+  .sh-row .sh-d{ color:var(--muted); font-size:0.78rem; font-variant-numeric:tabular-nums; }
+  .sh-row .sh-t{ overflow-wrap:anywhere; }
+  .sh-row .sh-t small{ display:block; color:var(--muted); font-size:0.76rem; margin-top:2px; }
+  .sh-row .sh-v{ text-align:right; white-space:nowrap; font-weight:600; font-variant-numeric:tabular-nums; }
+  .sh-good{ color:var(--success); } .sh-mid{ color:var(--signal); } .sh-bad{ color:var(--danger, #e5484d); } .sh-muted{ color:var(--muted); font-weight:500; }
+  @media (max-width:560px){ .sh-row{ grid-template-columns:24px minmax(0,1fr) auto; } .sh-row .sh-d{ grid-column:2; grid-row:2; } .sh-row .sh-t{ grid-column:2; grid-row:1; } .sh-row .sh-v{ grid-row:1 / span 2; grid-column:3; } }
+</style>
+
+<div class="modal-overlay" id="studentHistoryModal" style="z-index:520;">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+    <button type="button" class="modal-close" id="shClose" aria-label="Close">&times;</button>
+    <h3 id="shTitle">Full history</h3>
+    <p class="sh-sub" id="shSub"></p>
+    <div class="sh-cards" id="shCards"><div class="admin-empty">Loading…</div></div>
+    <div class="sh-tools" id="shTools"></div>
+    <div id="shList"></div>
+  </div>
+</div>
+
+<script>
+  /* ---------------- STUDENT FULL HISTORY (main admin) ----------------
+     One place with everything a student has done since they joined:
+     every homework (given / done / mark), every exam and skill practice,
+     every session and attendance, recordings watched, payments -- in date
+     order -- plus their expected score on exam day. */
+  (function(){
+    const $ = id => document.getElementById(id);
+    let events = [], filter = 'all', newestFirst = false;
+
+    const F = [['all', 'All'], ['hw', '📚 Homework'], ['exam', '📝 Exams & quizzes'], ['session', '🎓 Sessions'], ['video', '🎬 Videos'], ['pay', '💳 Payments']];
+    const norm = t => String(t || '').trim().toLowerCase();
+    const cls = pct => pct == null ? '' : (pct >= 75 ? 'sh-good' : pct >= 50 ? 'sh-mid' : 'sh-bad');
+    const dLabel = d => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    const mLabel = d => new Date(d).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const valid = d => d && isFinite(new Date(d).getTime());
+
+    function render(){
+      $('shTools').innerHTML = F.map(([k, l]) => {
+        const n = k === 'all' ? events.length : events.filter(e => e.kind === k).length;
+        return `<button type="button" class="sh-chip${filter === k ? ' active' : ''}" data-f="${k}">${l} ${n}</button>`;
+      }).join('') + `<button type="button" class="sh-chip sh-order" id="shOrder">${newestFirst ? '↓ Newest first' : '↑ Oldest first'}</button>`;
+      $('shTools').querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', ()=>{ filter = b.dataset.f; render(); }));
+      $('shOrder').addEventListener('click', ()=>{ newestFirst = !newestFirst; render(); });
+
+      let list = events.filter(e => filter === 'all' || e.kind === filter);
+      list.sort((a, b) => new Date(a.date) - new Date(b.date));
+      if(newestFirst) list.reverse();
+      if(!list.length){ $('shList').innerHTML = '<div class="admin-empty">Nothing here yet.</div>'; return; }
+      let month = '', html = '';
+      list.forEach(e => {
+        const m = mLabel(e.date);
+        if(m !== month){ month = m; html += `<div class="sh-month">${esc(m)}</div>`; }
+        html += `<div class="sh-row"><span class="sh-ic">${e.icon}</span><span class="sh-d">${esc(dLabel(e.date))}</span>
+          <span class="sh-t">${esc(e.title)}${e.sub ? `<small>${esc(e.sub)}</small>` : ''}</span>
+          <span class="sh-v ${e.vcls || ''}">${esc(e.value || '')}</span></div>`;
+      });
+      $('shList').innerHTML = html;
+    }
+
+    window.openStudentHistory = async function(username){
+      events = []; filter = 'all'; newestFirst = false;
+      $('shTitle').textContent = `📜 ${username} — full history`;
+      $('shSub').textContent = '';
+      $('shCards').innerHTML = '<div class="admin-empty">Loading everything…</div>';
+      $('shTools').innerHTML = ''; $('shList').innerHTML = '';
+      $('studentHistoryModal').classList.add('open');
+
+      const u = norm(username);
+      const [student, courses, hwIdx, attIdx, sessions, payments] = await Promise.all([
+        getStudent(username), fetchAllCourses(), fetchHomeworkIndex(), fetchAttemptsIndex(), fetchAllSessions(),
+        fetchAllPayments().catch(() => [])
+      ]);
+      if(!student){ $('shCards').innerHTML = '<div class="admin-empty">Could not load this student.</div>'; return; }
+
+      const myHw = hwIdx.filter(h => norm(h.username) === u);
+      const myAtt = attIdx.filter(a => norm(a.username) === u);
+      const mySess = sessions.filter(x => !x._index && norm(x.username) === u);
+      const myPay = payments.filter(p => !p._index && !p._settings && norm(p.username) === u && typeof p.amount === 'number');
+      const est = isEstCourse(student.course);
+      const show = pct => est ? `${pctToEstScore(pct)}` : `${pct}%`;
+
+      $('shSub').textContent = [student.course || 'No course', student.grade ? `Grade ${student.grade}` : '',
+        student.ts ? `joined ${dLabel(student.ts)}` : ''].filter(Boolean).join(' · ');
+
+      // ---- events ----
+      if(valid(student.ts)) events.push({ kind: 'all-only', icon: '🟢', date: student.ts, title: 'Joined the academy', sub: student.course || '' });
+      myHw.forEach(h => {
+        const plan = h.fromPlan ? `📋 ${h.fromPlan}` : '';
+        if(h.status === 'completed' && valid(h.submittedAt || h.ts)){
+          const pct = h.score ? h.score.pct : null;
+          events.push({ kind: 'hw', icon: h.isRetake ? '🔁' : '📚', date: h.submittedAt || h.ts, title: h.title || 'Homework',
+            sub: ['Done', plan, h.retakeRequired ? 'retake needed' : ''].filter(Boolean).join(' · '),
+            value: h.score ? `${h.score.correct}/${h.score.total} (${pct}%)` : 'Done', vcls: cls(pct) });
+        } else {
+          const at = h.publishAt || h.ts;
+          if(!valid(at)) return;
+          const future = new Date(at) > new Date();
+          events.push({ kind: 'hw', icon: '📚', date: at, title: h.title || 'Homework',
+            sub: [future ? 'Scheduled' : 'Given', plan].filter(Boolean).join(' · '),
+            value: future ? 'Not open yet' : 'Not done yet', vcls: future ? 'sh-muted' : 'sh-bad' });
+        }
+      });
+      myAtt.forEach(a => {
+        if(!valid(a.ts)) return;
+        const pct = typeof a.pct === 'number' ? a.pct : parseFloat(a.pct);
+        const skill = a.source === 'skill';
+        events.push({ kind: 'exam', icon: skill ? '🧠' : '📝', date: a.ts, title: a.examTitle || (skill ? 'Skill practice' : 'Exam'),
+          sub: skill ? 'Skill practice' : 'Exam', value: `${a.correct ?? '?'}/${a.total ?? '?'} (${isNaN(pct) ? '-' : pct}%)`, vcls: cls(isNaN(pct) ? null : pct) });
+      });
+      const ATT = { present: ['Present', 'sh-good'], late: ['Late', 'sh-mid'], absent: ['Absent', 'sh-bad'], excused: ['Excused', 'sh-muted'] };
+      mySess.forEach(x => {
+        if(!x.date) return;
+        const date = x.date + 'T' + (x.time && /^\d{1,2}:\d{2}/.test(x.time) ? x.time.padStart(5, '0') : '12:00');
+        if(!valid(date)) return;
+        const st = x.coordAttendance && x.coordAttendance.status;
+        const mins = typeof totalAttendedMinutes === 'function' ? totalAttendedMinutes(x) : null;
+        const past = new Date(x.date + 'T23:59:59') < new Date();
+        const a = st ? (ATT[st] || [st, '']) : [past ? 'Not marked' : 'Upcoming', 'sh-muted'];
+        const bits = [];
+        if(mins) bits.push(`in the session ${mins} min`);
+        if(x.recordingUrl) bits.push(`recording watched ${x.recordingViews || 0}×`);
+        events.push({ kind: 'session', icon: '🎓', date, title: x.topic || 'Session', sub: bits.join(' · '), value: a[0], vcls: a[1] });
+      });
+      Object.values(student.recordingStats || {}).forEach(st => {
+        if(!st || !valid(st.lastAt)) return;
+        const w = typeof summarizeWatch === 'function' ? summarizeWatch(st) : {};
+        const mins = Math.round((st.seconds || 0) / 60);
+        events.push({ kind: 'video', icon: '🎬', date: st.lastAt, title: st.title || 'Recording',
+          sub: `opened ${st.opens || 0}× · ${mins} min watched`, value: w.coverage != null ? `${w.coverage}% seen` : (w.finished ? 'Finished' : ''),
+          vcls: w.coverage != null ? cls(w.coverage) : '' });
+      });
+      myPay.forEach(p => {
+        const at = p.date || p.ts;
+        if(!valid(at)) return;
+        const ok = p.status === 'confirmed';
+        events.push({ kind: 'pay', icon: '💳', date: at, title: `Payment ${Math.round(p.amount).toLocaleString()} EGP`, sub: [p.note, ok ? '' : (p.status || 'waiting')].filter(Boolean).join(' · '),
+          value: ok ? 'Confirmed' : (p.status === 'rejected' ? 'Rejected' : 'Waiting'), vcls: ok ? 'sh-good' : 'sh-muted' });
+      });
+      // "Joined" shows only in All
+      events.forEach(e => { if(e.kind === 'all-only') e.kind = 'joined'; });
+
+      // ---- summary ----
+      const timeline = [
+        ...myHw.filter(h => h.status === 'completed' && h.score && typeof h.score.pct === 'number').map(h => ({ date: h.submittedAt || h.ts, pct: h.score.pct })),
+        ...myAtt.filter(a => a.pct != null && !isNaN(parseFloat(a.pct))).map(a => ({ date: a.ts, pct: parseFloat(a.pct) }))
+      ].filter(t => valid(t.date));
+      const fc = computeForecast(timeline);
+      const ex = examDateFor(student, courses);
+      const daysLeft = ex ? daysUntilExam(ex.date) : null;
+      let expTitle = '—', expSub = 'Not enough marks yet';
+      if(fc){
+        if(ex && daysLeft >= 0 && fc.canForecast){
+          expTitle = show(projectToExam(fc, daysLeft)) + (est ? ' / 800' : '');
+          expSub = `on exam day (${examDateLabel(ex.date)}, ${daysLeft} day${daysLeft === 1 ? '' : 's'} left) · now ${show(fc.current)}${est ? '' : ''}`;
+        } else {
+          expTitle = show(fc.current) + (est ? ' / 800' : '');
+          expSub = !ex ? 'current level · no exam date set' : (daysLeft < 0 ? 'current level · exam date has passed' : 'current level · exam-day forecast needs more marks over at least a week');
+        }
+        if(student.targetScore) expSub += ` · target ${show(student.targetScore)}`;
+        if(fc.canForecast && fc.slopePerWeek != null) expSub += ` · ${fc.slopePerWeek > 0.25 ? 'going up' : fc.slopePerWeek < -0.25 ? 'going down' : 'steady'}`;
+      }
+
+      const done = myHw.filter(h => h.status === 'completed');
+      const openHw = myHw.filter(h => h.status !== 'completed' && !(h.publishAt && new Date(h.publishAt) > new Date()));
+      const hwAvg = done.filter(h => h.score).length ? Math.round(done.filter(h => h.score).reduce((s, h) => s + h.score.pct, 0) / done.filter(h => h.score).length) : null;
+      const attPcts = myAtt.map(a => parseFloat(a.pct)).filter(n => !isNaN(n));
+      const attAvg = attPcts.length ? Math.round(attPcts.reduce((a, b) => a + b, 0) / attPcts.length) : null;
+      const marked = mySess.filter(x => x.coordAttendance && x.coordAttendance.status && x.coordAttendance.status !== 'excused');
+      const came = marked.filter(x => ['present', 'late'].includes(x.coordAttendance.status));
+      const videoMin = Math.round(Object.values(student.recordingStats || {}).reduce((s, st) => s + (st && st.seconds || 0), 0) / 60);
+      const courseFee = (courses.find(c => c.name === student.course) || {}).fee;
+      const pay = summarizePaymentsForStudent(payments, username, typeof student.fee === 'number' ? student.fee : courseFee);
+
+      $('shCards').innerHTML = `
+        <div class="sh-card big"><span>Expected score</span><b>${esc(expTitle)}</b><small>${esc(expSub)}</small></div>
+        <div class="sh-card"><span>Homework</span><b>${done.length} / ${done.length + openHw.length}</b><small>${hwAvg != null ? `average ${hwAvg}%` : 'no marks yet'} · ${openHw.length} not done</small></div>
+        <div class="sh-card"><span>Exams & quizzes</span><b>${myAtt.length}</b><small>${attAvg != null ? `average ${attAvg}%` : 'none yet'}</small></div>
+        <div class="sh-card"><span>Attendance</span><b>${marked.length ? `${came.length} / ${marked.length}` : '—'}</b><small>${marked.length ? `${Math.round(came.length / marked.length * 100)}% of marked sessions` : 'nothing marked yet'}</small></div>
+        <div class="sh-card"><span>Videos watched</span><b>${videoMin} min</b><small>${Object.keys(student.recordingStats || {}).length} recording${Object.keys(student.recordingStats || {}).length === 1 ? '' : 's'}</small></div>
+        <div class="sh-card"><span>Payments</span><b>${Math.round(pay.paid || 0).toLocaleString()} EGP</b><small>${pay.owed == null ? 'no fee set' : pay.owed > 0 ? `${Math.round(pay.owed).toLocaleString()} EGP still owed` : 'nothing owed'}</small></div>`;
+
+      render();
+    };
+
+    const close = ()=> $('studentHistoryModal').classList.remove('open');
+    $('shClose').addEventListener('click', close);
+    $('studentHistoryModal').addEventListener('click', e => { if(e.target.id === 'studentHistoryModal') close(); });
+    document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('studentHistoryModal').classList.contains('open')) close(); });
   })();
 </script>
 
