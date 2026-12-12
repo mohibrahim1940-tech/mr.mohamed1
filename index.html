@@ -3982,7 +3982,7 @@
   .cd-plan-item{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2); }
   .cd-plan-item-main{ display:grid; gap:2px; min-width:0; }
   .cd-plan-item-main b{ overflow-wrap:anywhere; font-size:0.9rem; }
-  .cd-plan-item-acts{ display:flex; gap:6px; flex-shrink:0; }
+  .cd-plan-item-acts{ display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end; }
 
   /* ---------- Course quality ---------- */
   .qx{ display:grid; gap:8px; margin:8px 0; }
@@ -7781,6 +7781,19 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         <div class="air-msg" id="waiKeyMsg" role="status" aria-live="polite"></div>
         <div class="air-muted air-tight">Saved only on this device, so you type it once per computer or phone.</div>
       </section>
+      <div class="wai-modes" id="waiModes" style="display:none;">
+        <button type="button" class="sh-chip active" data-wmode="chats">💬 Conversations</button>
+        <button type="button" class="sh-chip" data-wmode="reports">📊 Report delivery</button>
+      </div>
+      <div id="waiReports" style="display:none;">
+        <div class="wai-rep-tools">
+          <select id="waiRepDay" aria-label="Day"></select>
+          <button type="button" class="btn btn-ghost air-small" id="waiRepRefresh">Refresh</button>
+          <span class="air-muted air-tight">Blue ticks = the parent opened the report. Parents who turned off read receipts in WhatsApp always show "Delivered".</span>
+        </div>
+        <div class="wai-rep-sum" id="waiRepSum"></div>
+        <div class="admin-table-wrap" id="waiRepTable"><div class="admin-empty">Loading…</div></div>
+      </div>
       <div class="wai-wrap" id="waiWrap" style="display:none;">
         <div class="wai-list-col">
           <div class="wai-list-head">
@@ -27620,7 +27633,13 @@ $$);`;
     const name = document.getElementById('pkName').value.trim();
     hint.className = 'cd-hint';
     if(!name){ hint.textContent = 'Give the plan a name.'; document.getElementById('pkName').focus(); return; }
-    if(!pkEditPlan && pkPlans.some(p => cdNorm(p.name) === cdNorm(name))){ hint.textContent = 'There is already a plan with this name — pick another name.'; return; }
+    const sameName = !pkEditPlan && pkPlans.find(p => cdNorm(p.name) === cdNorm(name));
+    if(sameName){
+      if(confirm(`There is already a plan called “${sameName.name}”.\n\nPress OK to give that same plan to students now, or Cancel to rename this one.`)){
+        closePlanMaker(); openGivePlan(sameName.id);
+      } else { hint.textContent = 'Pick another name for this new plan.'; document.getElementById('pkName').focus(); }
+      return;
+    }
     const entries = pkEntries();
     if(!entries.length){ hint.textContent = 'Choose at least one skill or exam.'; return; }
     const students = [...pkSel], startRaw = document.getElementById('pkStart').value;
@@ -27684,9 +27703,10 @@ $$);`;
     list.innerHTML = plans.length ? plans.map(p => `
       <div class="cd-plan-item">
         <div class="cd-plan-item-main"><b>📋 ${esc(p.name)}</b><span class="cd-muted">${count(p)} homework${count(p) === 1 ? '' : 's'} · ${lastDay(p)} day${lastDay(p) === 1 ? '' : 's'}${p.createdBy ? ` · by ${esc(p.createdBy)}` : ''}</span></div>
-        ${cdNorm(p.createdBy) === me ? `<span class="cd-plan-item-acts"><button type="button" class="cd-act" data-pe="${esc(p.id)}">✏️ Edit</button><button type="button" class="cd-act" data-pd="${esc(p.id)}">🗑</button></span>` : ''}
+        <span class="cd-plan-item-acts"><button type="button" class="cd-act" data-pg="${esc(p.id)}" title="Give this plan to students — again or for the first time">👥 Give to students</button>${cdNorm(p.createdBy) === me ? `<button type="button" class="cd-act" data-pe="${esc(p.id)}">✏️ Edit</button><button type="button" class="cd-act" data-pd="${esc(p.id)}">🗑</button>` : ''}</span>
       </div>`).join('') : '<div class="cd-empty">No plans yet — make the first one.</div>';
     box.querySelector('.cd-plans-count').textContent = plans.length;
+    list.querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', ()=> openGivePlan(b.dataset.pg, async ()=>{ await cdLoad(); cdShow(cdTab); })));
     list.querySelectorAll('[data-pe]').forEach(b => b.addEventListener('click', ()=> openPlanMaker({ planId: b.dataset.pe, onSaved: async ()=>{ await cdLoad(); cdShow(cdTab); } })));
     list.querySelectorAll('[data-pd]').forEach(b => b.addEventListener('click', async ()=>{
       const p = plans.find(x => x.id === b.dataset.pd); if(!p) return;
@@ -30243,6 +30263,17 @@ function scWire(){
   .wai-msg.model,.wai-msg.admin{ align-self:flex-end; background:var(--accent-wash); border:1px solid var(--line); }
   .wai-msg-meta{ font-size:0.72rem; color:var(--muted); margin-top:4px; }
   .wai-reply{ border-top:1px solid var(--line); padding:12px 14px; }
+  .wai-modes{ display:flex; gap:8px; margin:0 0 14px; flex-wrap:wrap; }
+  .wai-rep-tools{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .wai-rep-tools select{ background:var(--ink); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 12px; font:inherit; font-size:0.9rem; min-width:180px; }
+  .wai-rep-sum{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .wai-tick{ font-size:0.78rem; font-weight:600; white-space:nowrap; }
+  .wai-tick.read{ color:#34b7f1; }
+  .wai-tick.delivered{ color:var(--text); }
+  .wai-tick.sent{ color:var(--muted); }
+  .wai-tick.failed{ color:var(--danger, #e5484d); }
+  .wai-msg-meta .wai-tick{ margin-left:6px; font-size:0.72rem; }
+  .wai-last-rep{ font-size:0.76rem; margin-top:3px; }
   .wai-reply textarea{ width:100%; box-sizing:border-box; resize:vertical; margin-top:6px; }
   .wai-search,.wai-reply textarea{ background:var(--panel-2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 11px; font:inherit; font-size:0.9rem; }
   .wai-search:focus,.wai-reply textarea:focus{ outline:none; border-color:var(--signal); }
@@ -30265,6 +30296,7 @@ function scWire(){
     const $ = (id) => document.getElementById(id);
     const h = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     let conversations = [];
+    let mode = 'chats', repFilter = 'all', repRows = [];
     let currentPhone = null;
     let timer = null;
     let wired = false;
@@ -30292,11 +30324,21 @@ function scWire(){
       return d.toLocaleDateString([], { day:'numeric', month:'short' }) + ' ' + d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
     }
     function prettyPhone(p){ return p ? '+' + p : ''; }
+    // WhatsApp's ticks for something we sent
+    function tick(delivery, readAt, deliveredAt){
+      if(delivery === 'read') return `<span class="wai-tick read" title="Opened by the parent">✓✓ Read${readAt ? ' ' + h(fmtTime(readAt)) : ''}</span>`;
+      if(delivery === 'delivered') return `<span class="wai-tick delivered" title="On the parent's phone, not opened yet (or read receipts are off)">✓✓ Delivered${deliveredAt ? ' ' + h(fmtTime(deliveredAt)) : ''}</span>`;
+      if(delivery === 'sent') return '<span class="wai-tick sent" title="Sent — not on the parent\'s phone yet">✓ Sent</span>';
+      if(delivery === 'failed') return '<span class="wai-tick failed">❌ Not delivered</span>';
+      return '';
+    }
     function convName(c){ return c.students ? c.students : prettyPhone(c.phone); }
 
     function showKeyCard(msg){
       $('waiKeyCard').style.display = '';
       $('waiWrap').style.display = 'none';
+      $('waiModes').style.display = 'none';
+      $('waiReports').style.display = 'none';
       $('waiKeyMsg').textContent = msg || '';
       stopTimer();
     }
@@ -30327,7 +30369,8 @@ function scWire(){
         const r = await call('list');
         conversations = r.conversations || [];
         $('waiKeyCard').style.display = 'none';
-        $('waiWrap').style.display = '';
+        $('waiModes').style.display = '';
+        if(mode === 'chats') $('waiWrap').style.display = '';
         renderList();
       }catch(e){
         if(e.message !== 'bad-key') $('waiList').innerHTML = `<div class="admin-empty">Couldn't load messages: ${h(e.message)}</div>`;
@@ -30351,9 +30394,14 @@ function scWire(){
         box.innerHTML = (r.messages || []).map(m => {
           const cls = m.role === 'user' ? 'parent' : m.role;
           const label = m.role === 'user' ? 'Parent' : (m.role === 'admin' ? 'You' : '🤖 Bot');
-          return `<div class="wai-msg ${cls}">${h(m.content)}<div class="wai-msg-meta">${label} · ${h(fmtTime(m.created_at))}</div></div>`;
+          return `<div class="wai-msg ${cls}">${h(m.content)}<div class="wai-msg-meta">${label} · ${h(fmtTime(m.created_at))}${m.role !== 'user' ? tick(m.delivery, m.read_at) : ''}</div></div>`;
         }).join('') || '<div class="admin-empty">No messages.</div>';
         if(!keepScroll || atBottom) box.scrollTop = box.scrollHeight;
+        const lastRep = (r.reports || []).find(x => x.status === 'sent' || x.status === 'failed');
+        const head = $('waiThreadHead').querySelector('div');
+        if(head && lastRep && !head.querySelector('.wai-last-rep')){
+          head.insertAdjacentHTML('beforeend', `<div class="wai-last-rep air-muted">Last daily report (${h(lastRep.day)}): ${lastRep.status === 'failed' ? tick('failed') : (tick(lastRep.delivery, lastRep.read_at, lastRep.delivered_at) || '<span class="wai-tick sent">✓ Sent</span>')}</div>`);
+        }
         const lastParent = [...(r.messages || [])].reverse().find(m => m.role === 'user');
         const left = lastParent ? 24 * 3600 * 1000 - (Date.now() - new Date(lastParent.created_at).getTime()) : -1;
         $('waiReplyBox').style.display = '';
@@ -30390,6 +30438,55 @@ function scWire(){
       }
     }
 
+    // ---- 📊 Report delivery: did each parent get / read the daily report ----
+    function setMode(m){
+      mode = m;
+      document.querySelectorAll('#waiModes [data-wmode]').forEach(b => b.classList.toggle('active', b.dataset.wmode === m));
+      $('waiWrap').style.display = m === 'chats' ? '' : 'none';
+      $('waiReports').style.display = m === 'reports' ? '' : 'none';
+      if(m === 'reports') loadReports();
+    }
+    function repStatus(x){ return x.status === 'failed' ? 'failed' : (x.delivery || 'sent'); }
+    function renderReports(){
+      const counts = { all: repRows.length, read: 0, delivered: 0, sent: 0, failed: 0 };
+      repRows.forEach(x => { counts[repStatus(x)] = (counts[repStatus(x)] || 0) + 1; });
+      const F = [['all', 'All'], ['read', '✓✓ Read'], ['delivered', '✓✓ Delivered, not read'], ['sent', '✓ Not on phone yet'], ['failed', '❌ Failed']];
+      $('waiRepSum').innerHTML = F.map(([k, l]) => `<button type="button" class="sh-chip${repFilter === k ? ' active' : ''}" data-rf="${k}">${l} ${counts[k] || 0}</button>`).join('');
+      $('waiRepSum').querySelectorAll('[data-rf]').forEach(b => b.addEventListener('click', () => { repFilter = b.dataset.rf; renderReports(); }));
+      const list = repRows.filter(x => repFilter === 'all' || repStatus(x) === repFilter);
+      if(!repRows.length){ $('waiRepTable').innerHTML = '<div class="admin-empty">No reports were sent this day.</div>'; return; }
+      if(!list.length){ $('waiRepTable').innerHTML = '<div class="admin-empty">Nobody here.</div>'; return; }
+      $('waiRepTable').innerHTML = `<table class="admin-table"><thead><tr><th>Student</th><th>Parent's number</th><th>Status</th><th>Delivered</th><th>Read</th><th></th></tr></thead><tbody>
+        ${list.map(x => {
+          const st = repStatus(x);
+          const tracked = x.delivery || x.status === 'failed';
+          return `<tr>
+            <td>${h(x.username)}</td>
+            <td>${h(prettyPhone(x.phone))}</td>
+            <td>${tracked ? tick(st) : '<span class="wai-tick sent" title="Sent before read tracking started">✓ Sent</span>'}${x.status === 'failed' && x.error ? `<div class="air-muted air-tight" style="max-width:260px;">${h(String(x.error).replace(/^Error: /, '').slice(0, 140))}</div>` : ''}</td>
+            <td>${x.delivered_at ? h(fmtTime(x.delivered_at)) : '—'}</td>
+            <td>${x.read_at ? `<span class="wai-tick read">${h(fmtTime(x.read_at))}</span>` : '—'}</td>
+            <td><button type="button" class="btn btn-ghost air-small" data-chat="${h(x.phone)}">💬 Chat</button></td>
+          </tr>`; }).join('')}</tbody></table>`;
+      $('waiRepTable').querySelectorAll('[data-chat]').forEach(b => b.addEventListener('click', () => { setMode('chats'); openThread(b.dataset.chat); }));
+    }
+    async function loadReports(){
+      const sel = $('waiRepDay');
+      $('waiRepTable').innerHTML = '<div class="admin-empty">Loading…</div>';
+      try{
+        const r = await call('reports', sel.value ? { day: sel.value } : {});
+        const days = r.days || [];
+        if(!days.includes(r.day)) days.unshift(r.day);
+        const label = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+        sel.innerHTML = days.map(d => `<option value="${h(d)}">${h(label(d))}</option>`).join('');
+        sel.value = r.day;
+        repRows = r.reports || [];
+        renderReports();
+      }catch(e){
+        if(e.message !== 'bad-key') $('waiRepTable').innerHTML = `<div class="admin-empty">Couldn't load: ${h(e.message)}</div>`;
+      }
+    }
+
     function stopTimer(){ if(timer){ clearInterval(timer); timer = null; } }
     function startTimer(){
       stopTimer();
@@ -30397,6 +30494,7 @@ function scWire(){
         const panel = $('waInboxPanel');
         const overlay = document.getElementById('adminOverlay');
         if(!panel || !panel.classList.contains('active') || (overlay && !overlay.classList.contains('open'))){ stopTimer(); return; }
+        if(mode === 'reports'){ loadReports(); return; }
         loadList().then(() => { if(currentPhone) openThread(currentPhone, true); });
       }, 20000);
     }
@@ -30414,6 +30512,9 @@ function scWire(){
       $('waiRefresh').addEventListener('click', () => { loadList().then(() => { if(currentPhone) openThread(currentPhone, true); }); });
       $('waiSearch').addEventListener('input', renderList);
       $('waiSend').addEventListener('click', sendReply);
+      document.querySelectorAll('#waiModes [data-wmode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.wmode)));
+      $('waiRepDay').addEventListener('change', loadReports);
+      $('waiRepRefresh').addEventListener('click', loadReports);
     }
 
     window.waInboxOpen = function(){
@@ -31587,6 +31688,143 @@ function scWire(){
     }
     $('zcSend').addEventListener('click', send);
     $('zcText').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
+  })();
+</script>
+
+<style>
+  /* ---------------- GIVE A SAVED PLAN TO STUDENTS (again) ---------------- */
+  #pgModal .modal-box{ max-width:620px; width:100%; max-height:92vh; overflow-y:auto; }
+  .pg-sum{ font-size:0.86rem; color:var(--muted); margin:-4px 0 14px; }
+  .pg-row{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+  .pg-row label{ display:block; }
+  .pg-in{ width:100%; box-sizing:border-box; background:var(--ink); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; font-size:0.9rem; color-scheme:dark light; }
+  .pg-tools{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0 8px; }
+  .pg-tools input{ flex:1 1 180px; min-width:0; }
+  .pg-tools .btn{ width:auto; }
+  .pg-list{ max-height:280px; overflow:auto; border:1px solid var(--line); border-radius:12px; background:var(--panel-2); }
+  .pg-stu{ display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); cursor:pointer; font-size:0.88rem; }
+  .pg-stu:last-child{ border-bottom:none; }
+  .pg-stu.on{ background:var(--accent-wash); }
+  .pg-stu input{ width:18px; height:18px; accent-color:var(--signal); flex:0 0 auto; }
+  .pg-stu .pg-has{ font-size:0.72rem; border:1px solid var(--ember, #f5a524); color:var(--ember, #f5a524); border-radius:999px; padding:2px 8px; white-space:nowrap; }
+  .pg-stu .pg-c{ margin-left:auto; font-size:0.76rem; color:var(--muted); }
+  .pg-actions{ display:flex; gap:10px; align-items:center; margin-top:14px; flex-wrap:wrap; }
+  .pg-actions .btn{ width:auto; }
+  @media (max-width:560px){ .pg-row{ grid-template-columns:1fr; } }
+</style>
+
+<div class="modal-overlay" id="pgModal" style="z-index:535;">
+  <div class="modal-box cd-modal" role="dialog" aria-modal="true" aria-labelledby="pgTitle">
+    <button type="button" class="modal-close" id="pgClose" aria-label="Close">&times;</button>
+    <h3 id="pgTitle">Give plan</h3>
+    <p class="pg-sum" id="pgSum"></p>
+    <div class="pg-row">
+      <label><span class="field-label">Start date (Day 1)</span><input type="date" id="pgStart" class="pg-in"></label>
+      <label><span class="field-label">Course</span><select id="pgCourse" class="pg-in"><option value="">All courses</option></select></label>
+    </div>
+    <div class="pg-tools">
+      <input type="search" id="pgSearch" class="pg-in" placeholder="🔍 Find a student…" autocomplete="off" aria-label="Find a student">
+      <button type="button" class="btn btn-ghost cd-small" id="pgAll">☑ Select all shown</button>
+      <button type="button" class="btn btn-ghost cd-small" id="pgNone">Clear</button>
+    </div>
+    <div class="pg-list" id="pgList"></div>
+    <div class="pg-actions">
+      <button type="button" class="btn btn-primary" id="pgGive" disabled>Give the plan</button>
+      <span class="cd-hint" id="pgHint"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* =====================================================================
+     GIVE A SAVED PLAN TO STUDENTS — any assistant, any plan, as many times
+     as needed. Students who already have homework from this plan still
+     waiting are marked, and the assistant is asked before giving it again.
+     ===================================================================== */
+  (function(){
+    const $ = id => document.getElementById(id);
+    let plan = null, students = [], sel = new Set(), hasIt = new Map(), after = null;
+
+    function shown(){
+      const c = $('pgCourse').value, q = cdNorm($('pgSearch').value);
+      return students.filter(s => (!c || s.course === c) && (!q || cdNorm(s.username).includes(q)));
+    }
+    function render(){
+      const list = shown();
+      $('pgList').innerHTML = list.length ? list.map(s => {
+        const n = hasIt.get(cdNorm(s.username)) || 0;
+        return `<label class="pg-stu${sel.has(s.username) ? ' on' : ''}">
+          <input type="checkbox" value="${esc(s.username)}"${sel.has(s.username) ? ' checked' : ''}>
+          <span>${esc(s.username)}</span>${n ? `<span class="pg-has" title="Has ${n} homework from this plan not done yet">already on it (${n} left)</span>` : ''}
+          <span class="pg-c">${esc(s.course || '')}</span></label>`;
+      }).join('') : '<div class="admin-empty">No approved students here.</div>';
+      $('pgList').querySelectorAll('input').forEach(cb => cb.addEventListener('change', ()=>{
+        cb.checked ? sel.add(cb.value) : sel.delete(cb.value);
+        cb.closest('.pg-stu').classList.toggle('on', cb.checked);
+        count();
+      }));
+      count();
+    }
+    function count(){
+      const n = sel.size;
+      $('pgGive').disabled = !n;
+      $('pgGive').textContent = n ? `Give to ${n} student${n === 1 ? '' : 's'}` : 'Give the plan';
+    }
+
+    window.openGivePlan = async function(planOrId, onDone){
+      after = onDone || null; sel = new Set(); hasIt = new Map();
+      const plans = await fetchAllPlans();
+      plan = typeof planOrId === 'string' ? plans.find(p => p.id === planOrId) : planOrId;
+      if(!plan){ alert('This plan no longer exists.'); return; }
+      const days = (plan.entries || []).reduce((m, e) => Math.max(m, e.day || 0), 0);
+      const hw = (plan.entries || []).reduce((s, e) => s + planEntrySources(e).length, 0);
+      $('pgTitle').textContent = `👥 Give “${plan.name}”`;
+      $('pgSum').textContent = `${hw} homework${hw === 1 ? '' : 's'} over ${days} day${days === 1 ? '' : 's'}${plan.createdBy ? ` · made by ${plan.createdBy}` : ''}. Each day's homework opens on its own morning, starting from the date you pick.`;
+      $('pgHint').textContent = ''; $('pgHint').className = 'cd-hint';
+      $('pgSearch').value = '';
+      const t = new Date(); $('pgStart').value = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      $('pgList').innerHTML = '<div class="admin-empty">Loading students…</div>';
+      $('pgModal').classList.add('open');
+      const [all, idx] = await Promise.all([fetchStudentsForCurrentAdmin(), fetchHomeworkIndex().catch(() => [])]);
+      students = all.filter(s => s && s.username && s.status === 'approved').sort((a, b) => a.username.localeCompare(b.username));
+      idx.forEach(h => {
+        if(h.fromPlan === plan.name && h.status !== 'completed'){ const k = cdNorm(h.username); hasIt.set(k, (hasIt.get(k) || 0) + 1); }
+      });
+      const courses = [...new Set(students.map(s => s.course).filter(Boolean))].sort();
+      $('pgCourse').innerHTML = '<option value="">All courses</option>' + courses.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      render();
+    };
+
+    const close = ()=>{ $('pgModal').classList.remove('open'); };
+    $('pgClose').addEventListener('click', close);
+    $('pgModal').addEventListener('click', e => { if(e.target.id === 'pgModal') close(); });
+    $('pgCourse').addEventListener('change', render);
+    $('pgSearch').addEventListener('input', render);
+    $('pgAll').addEventListener('click', ()=>{ shown().forEach(s => sel.add(s.username)); render(); });
+    $('pgNone').addEventListener('click', ()=>{ sel.clear(); render(); });
+
+    $('pgGive').addEventListener('click', async ()=>{
+      const users = [...sel], startRaw = $('pgStart').value, hint = $('pgHint'), btn = $('pgGive');
+      if(!users.length) return;
+      if(!startRaw){ hint.textContent = 'Pick the start date (Day 1).'; return; }
+      const again = users.filter(u => hasIt.get(cdNorm(u)));
+      if(again.length && !confirm(`${again.length === 1 ? again[0] + ' is' : again.length + ' of these students are'} already on “${plan.name}” with homework not done yet.\n\nGive the whole plan again anyway? (Their unfinished homework from before stays.)`)) return;
+      btn.disabled = true;
+      const who = users.length === 1 ? users[0] : `${users.length} students`;
+      try{
+        const { created, skipped } = await applyPlanToStudents(plan, users, new Date(startRaw + 'T00:00:00'),
+          (n, total) => { btn.textContent = `Giving it to ${who}… (${n}/${total})`; });
+        for(const u of users){ try{ await refreshDashboardIfSignedInAs(u); }catch(e){} }
+        hint.className = created ? 'cd-hint good' : 'cd-hint';
+        hint.textContent = created ? `✓ ${created} homework${created === 1 ? '' : 's'} scheduled for ${who}${skipped ? ` (${skipped} skipped — empty)` : ''}.` : `Nothing was scheduled — the plan's skills or exams may be empty.`;
+        btn.textContent = '✓ Done';
+        if(after) try{ await after(); }catch(e){}
+        if(created) setTimeout(close, 1600);
+      }catch(e){
+        hint.textContent = 'Something went wrong — check your connection and try again.';
+        btn.disabled = false; count();
+      }
+    });
   })();
 </script>
 
