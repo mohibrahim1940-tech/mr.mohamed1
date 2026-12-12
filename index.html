@@ -27461,9 +27461,11 @@ $$);`;
     const name = document.getElementById('pkName');
     name.value = pkEditPlan ? pkEditPlan.name : '';
     // Homework remembers the plan by its name, so renaming would lose students' progress.
-    name.disabled = !!pkEditPlan;
+    name.disabled = false;
     if(pkEditPlan){
-      document.getElementById('pkNameHint').textContent = "The name can't change — students' progress is linked to it.";
+      document.getElementById('pkNameHint').textContent = "Keep the name to update this plan" +
+        (pkEditPlan.createdBy && cdNorm(pkEditPlan.createdBy) !== cdNorm(getCurrentAnswererIdentity()) ? ` (made by ${pkEditPlan.createdBy} — changes apply to everyone who gives it from now on)` : '') +
+        ", or type a new name to save your changes as a new plan and leave this one as it is. Students who already have it keep what they got.";
       pkEditPlan.entries.forEach(en => planEntrySources(en).forEach(v => pkItems.push({ value: v, day: en.day })));
       pkDays = [...new Set(pkEditPlan.entries.map(en => en.day))].sort((a, b) => a - b);
       if(!pkDays.length) pkDays = [1];
@@ -27471,6 +27473,8 @@ $$);`;
     }
     pkStudentsAll = students.filter(s => s && s.username && s.status === 'approved').sort((a, b) => a.username.localeCompare(b.username));
     if(opts.student && pkStudentsAll.some(s => s.username === opts.student)) pkSel.add(opts.student);
+    (opts.students || []).forEach(u => { if(pkStudentsAll.some(s => s.username === u)) pkSel.add(u); });
+    if(opts.start) document.getElementById('pkStart').value = opts.start;
     const cs = document.getElementById('pkStuCourse');
     const courseNames = [...new Set(pkStudentsAll.map(s => s.course).filter(Boolean))].sort();
     cs.innerHTML = '<option value="">All courses</option>' + courseNames.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
@@ -27633,6 +27637,9 @@ $$);`;
     const name = document.getElementById('pkName').value.trim();
     hint.className = 'cd-hint';
     if(!name){ hint.textContent = 'Give the plan a name.'; document.getElementById('pkName').focus(); return; }
+    const asCopy = !!pkEditPlan && cdNorm(name) !== cdNorm(pkEditPlan.name);
+    const fromPlan = pkEditPlan;
+    if(asCopy && pkPlans.some(p => cdNorm(p.name) === cdNorm(name))){ hint.textContent = 'There is already a plan with this new name — pick another name.'; document.getElementById('pkName').focus(); return; }
     const sameName = !pkEditPlan && pkPlans.find(p => cdNorm(p.name) === cdNorm(name));
     if(sameName){
       if(confirm(`There is already a plan called “${sameName.name}”.\n\nPress OK to give that same plan to students now, or Cancel to rename this one.`)){
@@ -27647,12 +27654,14 @@ $$);`;
     if(students.length && !startRaw){ hint.textContent = 'Pick the start date (Day 1).'; return; }
     btn.disabled = true; btn.textContent = 'Saving…';
     const who = getCurrentAnswererIdentity();
-    const id = pkEditPlan ? pkEditPlan.id : generateId('plan');
-    const plan = { ...(pkEditPlan || {}), name, entries, ts: new Date().toISOString(), createdBy: (pkEditPlan && pkEditPlan.createdBy) || who, updatedBy: who };
+    const keep = asCopy ? null : pkEditPlan;
+    const id = keep ? keep.id : generateId('plan');
+    const plan = { ...(keep || {}), name, entries, ts: new Date().toISOString(), createdBy: (keep && keep.createdBy) || who, updatedBy: who };
+    if(asCopy) plan.copiedFrom = fromPlan.name;
     const ok = await savePlanRecord(id, plan);
     invalidateDbCache('plans');
     if(!ok){ btn.disabled = false; btn.textContent = pkEditPlan ? 'Save changes' : 'Save plan'; hint.textContent = 'Could not save — check your connection and try again.'; return; }
-    let msg = `✓ “${name}” saved.`;
+    let msg = asCopy ? `✓ Saved as a new plan “${name}” (“${fromPlan.name}” is unchanged).` : `✓ “${name}” saved.`;
     if(students.length){
       const who2 = students.length === 1 ? students[0] : `${students.length} students`;
       const { created, skipped } = await applyPlanToStudents({ id, ...plan }, students, new Date(startRaw + 'T00:00:00'),
@@ -27703,7 +27712,7 @@ $$);`;
     list.innerHTML = plans.length ? plans.map(p => `
       <div class="cd-plan-item">
         <div class="cd-plan-item-main"><b>📋 ${esc(p.name)}</b><span class="cd-muted">${count(p)} homework${count(p) === 1 ? '' : 's'} · ${lastDay(p)} day${lastDay(p) === 1 ? '' : 's'}${p.createdBy ? ` · by ${esc(p.createdBy)}` : ''}</span></div>
-        <span class="cd-plan-item-acts"><button type="button" class="cd-act" data-pg="${esc(p.id)}" title="Give this plan to students — again or for the first time">👥 Give to students</button>${cdNorm(p.createdBy) === me ? `<button type="button" class="cd-act" data-pe="${esc(p.id)}">✏️ Edit</button><button type="button" class="cd-act" data-pd="${esc(p.id)}">🗑</button>` : ''}</span>
+        <span class="cd-plan-item-acts"><button type="button" class="cd-act" data-pg="${esc(p.id)}" title="Give this plan to students — again or for the first time">👥 Give to students</button><button type="button" class="cd-act" data-pe="${esc(p.id)}" title="Add a day or change lessons">✏️ Edit</button>${cdNorm(p.createdBy) === me ? `<button type="button" class="cd-act" data-pd="${esc(p.id)}">🗑</button>` : ''}</span>
       </div>`).join('') : '<div class="cd-empty">No plans yet — make the first one.</div>';
     box.querySelector('.cd-plans-count').textContent = plans.length;
     list.querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', ()=> openGivePlan(b.dataset.pg, async ()=>{ await cdLoad(); cdShow(cdTab); })));
@@ -27728,6 +27737,9 @@ $$);`;
       box.querySelector('#cdNewPlanBtn').addEventListener('click', ()=> openPlanMaker({ onSaved: async ()=>{ await cdLoad(); cdShow(cdTab); } }));
       cdRenderPlansBox();
     }; }
+  document.getElementById('pkName').addEventListener('input', ()=>{
+    if(pkEditPlan){ const nm = document.getElementById('pkName').value.trim(); document.getElementById('pkSave').textContent = nm && cdNorm(nm) !== cdNorm(pkEditPlan.name) ? 'Save as new plan' : 'Save changes'; }
+  });
   document.getElementById('pkName').addEventListener('input', ()=>{ const h = document.getElementById('pkHint'); if(!/✓/.test(h.textContent)){ h.textContent = ''; h.className = 'cd-hint'; } });
 </script>
 <script>
@@ -31730,6 +31742,7 @@ function scWire(){
     <div class="pg-list" id="pgList"></div>
     <div class="pg-actions">
       <button type="button" class="btn btn-primary" id="pgGive" disabled>Give the plan</button>
+      <button type="button" class="btn btn-ghost" id="pgEdit" title="Add a day or change lessons, then give it">✏️ Add a day / change lessons</button>
       <span class="cd-hint" id="pgHint"></span>
     </div>
   </div>
@@ -31798,6 +31811,11 @@ function scWire(){
     const close = ()=>{ $('pgModal').classList.remove('open'); };
     $('pgClose').addEventListener('click', close);
     $('pgModal').addEventListener('click', e => { if(e.target.id === 'pgModal') close(); });
+    $('pgEdit').addEventListener('click', ()=>{
+      const id = plan.id, students = [...sel], start = $('pgStart').value, done = after;
+      close();
+      openPlanMaker({ planId: id, students, start, onSaved: async ()=>{ if(done) try{ await done(); }catch(e){} } });
+    });
     $('pgCourse').addEventListener('change', render);
     $('pgSearch').addEventListener('input', render);
     $('pgAll').addEventListener('click', ()=>{ shown().forEach(s => sel.add(s.username)); render(); });
