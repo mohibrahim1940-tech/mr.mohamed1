@@ -32238,5 +32238,328 @@ function scWire(){
   })();
 </script>
 
+<style>
+  /* ---------------- STUDENT MENU: slim bar + slide-out tiles ---------------- */
+  .sn-on .dash-shell{ grid-template-columns:76px minmax(0,1fr) !important; gap:24px !important; }
+  .sn-on .dash-sidebar{ display:none !important; }
+  .sn-rail{ position:sticky; top:96px; display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 0; background:var(--panel); border:1px solid var(--line); border-radius:18px; max-height:calc(100vh - 120px); overflow-y:auto; scrollbar-width:none; }
+  .sn-rail::-webkit-scrollbar{ display:none; }
+  .sn-menu-btn{ width:58px; min-height:58px; border-radius:14px; border:none; cursor:pointer; color:#fff; background:linear-gradient(135deg, var(--grad-a), var(--grad-b)); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font:inherit; font-size:0.66rem; font-weight:700; letter-spacing:.03em; position:relative; box-shadow:0 6px 18px rgba(80,90,255,.28); }
+  .sn-menu-btn .bars{ font-size:1.35rem; line-height:1; }
+  .sn-sep{ width:34px; height:1px; background:var(--line); margin:4px 0; }
+  .sn-ico{ width:50px; height:46px; border-radius:12px; border:1px solid transparent; background:none; cursor:pointer; font-size:1.35rem; display:flex; align-items:center; justify-content:center; position:relative; transition:background .15s, transform .15s; }
+  .sn-ico:hover{ background:var(--panel-2); transform:translateX(2px); }
+  .sn-ico.active{ background:var(--accent-wash); border-color:var(--accent-edge); }
+  .sn-ico[hidden]{ display:none; }
+  .sn-dot{ position:absolute; top:6px; right:6px; width:9px; height:9px; border-radius:50%; background:var(--ember, #ff6b4a); box-shadow:0 0 0 2px var(--panel); }
+  .sn-tip{ position:fixed; z-index:700; pointer-events:none; background:var(--text); color:var(--ink); font-size:0.78rem; font-weight:600; padding:5px 10px; border-radius:8px; white-space:nowrap; opacity:0; transition:opacity .12s; }
+  .sn-tip.show{ opacity:1; }
+
+  /* the drawer */
+  .sn-overlay{ position:fixed; inset:0; z-index:650; background:rgba(5,8,20,.55); backdrop-filter:blur(3px); opacity:0; pointer-events:none; transition:opacity .25s; }
+  .sn-overlay.open{ opacity:1; pointer-events:auto; }
+  .sn-drawer{ position:fixed; z-index:660; top:0; left:0; bottom:0; width:min(470px, 92vw); background:var(--panel); border-right:1px solid var(--line); box-shadow:20px 0 60px rgba(0,0,0,.35); transform:translateX(-104%); transition:transform .32s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; }
+  .sn-drawer.open{ transform:none; }
+  .sn-head{ display:flex; align-items:center; gap:12px; padding:20px 20px 16px; border-bottom:1px solid var(--line); }
+  .sn-head .av{ width:46px; height:46px; border-radius:50%; background:linear-gradient(135deg, var(--grad-a), var(--grad-b)); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:1.1rem; flex-shrink:0; }
+  .sn-head .nm{ font-weight:700; font-size:1.05rem; }
+  .sn-head .sub{ font-size:0.8rem; color:var(--muted); }
+  .sn-close{ margin-left:auto; width:40px; height:40px; border-radius:50%; border:1px solid var(--line); background:var(--panel-2); color:var(--text); font-size:1.2rem; cursor:pointer; }
+  .sn-body{ flex:1; overflow-y:auto; padding:16px 18px 20px; }
+  .sn-label{ font-size:0.7rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:6px 2px 10px; font-weight:600; }
+  .sn-grid{ display:grid !important; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-bottom:18px; }
+  .sn-grid .dash-tab-btn{ all:unset; box-sizing:border-box; cursor:pointer; position:relative; display:flex !important; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:12px; min-height:96px; padding:12px 12px 11px; border-radius:14px; background:var(--panel-2); border:1px solid var(--line); color:var(--text); font-family:'Inter',sans-serif; font-size:0.84rem; font-weight:600; line-height:1.25; transition:transform .15s, border-color .15s, background .15s; overflow:hidden; }
+  .sn-grid .dash-tab-btn[style*="display: none"], .sn-grid .dash-tab-btn[style*="display:none"]{ display:none !important; }
+  .sn-grid .dash-tab-btn::first-letter{ font-size:inherit !important; }
+  .sn-grid .dash-tab-btn::before{ content:''; position:absolute; left:0; top:0; right:0; height:3px; background:var(--tile, var(--signal)); opacity:.85; }
+  .sn-grid .dash-tab-btn:hover{ transform:translateY(-2px); border-color:var(--tile, var(--signal)); }
+  .sn-grid .dash-tab-btn.active{ background:var(--accent-wash); border-color:var(--accent-edge); box-shadow:inset 0 0 0 1px var(--accent-edge); }
+  .sn-grid .sn-t-ico{ width:40px; height:40px; border-radius:11px; display:flex; align-items:center; justify-content:center; font-size:1.35rem; background:color-mix(in srgb, var(--tile, var(--signal)) 18%, transparent); }
+  .sn-grid .sn-t-lb{ display:block; }
+  .sn-grid #assistantChatNotifBadge{ position:absolute; top:10px; right:10px; }
+  .sn-actions{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .sn-actions .btn{ width:100%; padding:12px 10px; font-size:0.86rem; text-align:center; }
+
+  /* phones: the bar sits on top, the menu opens as a sheet */
+  @media(max-width:900px){
+    .sn-on .dash-shell{ grid-template-columns:1fr !important; gap:0 !important; }
+    .sn-rail{ position:sticky; top:64px; z-index:40; flex-direction:row; justify-content:flex-start; max-height:none; overflow-x:auto; overflow-y:hidden; padding:8px; margin-bottom:16px; border-radius:16px; }
+    .sn-menu-btn{ flex-direction:row; width:auto; min-height:46px; padding:0 14px; gap:7px; font-size:0.84rem; flex-shrink:0; }
+    .sn-menu-btn .bars{ font-size:1.1rem; }
+    .sn-sep{ width:1px; height:30px; margin:0 2px; flex-shrink:0; }
+    .sn-ico{ flex-shrink:0; width:44px; height:44px; font-size:1.2rem; }
+    .sn-ico:hover{ transform:none; }
+  }
+  @media(max-width:560px){
+    .sn-drawer{ top:auto; left:0; right:0; width:100%; max-height:86vh; border-right:none; border-top:1px solid var(--line); border-radius:22px 22px 0 0; transform:translateY(104%); box-shadow:0 -20px 60px rgba(0,0,0,.4); }
+    .sn-drawer.open{ transform:none; }
+    .sn-drawer::before{ content:''; width:42px; height:5px; border-radius:99px; background:var(--line); margin:10px auto 0; }
+    .sn-head{ padding:12px 18px 12px; }
+    .sn-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+    .sn-grid .dash-tab-btn{ min-height:72px; flex-direction:row; align-items:center; justify-content:flex-start; gap:10px; text-align:left; }
+  }
+</style>
+
+<script>
+  /* =====================================================================
+     STUDENT MENU — the left list of buttons becomes a slim bar of icons.
+     Tapping ☰ Menu slides out a panel with a rectangle (tile) for every
+     section. The original buttons are moved into the tiles, so every
+     click handler, badge and hidden button keeps working as before.
+     ===================================================================== */
+  (function(){
+    const shell = document.querySelector('#studentDashboard .dash-shell');
+    const aside = shell && shell.querySelector('.dash-sidebar');
+    const nav = aside && aside.querySelector('.dash-sidebar-nav');
+    if(!nav) return;
+    const COLORS = { tabOverview:'#5b7cff', tabSkills:'#a35bff', tabHw:'#3b9bff', tabLeaderboard:'#f5b324', tabExams:'#ff7a45', tabMistakes:'#ff5b7f',
+      tabAssistantChat:'#22c58b', tabGraph:'#18b8d6', tabPlanner:'#8b6cff', tabRecordings:'#ff4d6d', tabSessionPdfs:'#ff8f3c', tabZoomChat:'#2d8cff',
+      tabWeakPoints:'#f0466e', tabPayments:'#1fb87a', tabCompetition:'#f2c230' };
+    const btns = [...nav.querySelectorAll('.dash-tab-btn')];
+
+    // Split "📊 Overview" into an icon box and a label, keeping any badge inside.
+    const icons = new Map();
+    btns.forEach(b => {
+      const tn = [...b.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+      const m = tn && tn.textContent.trim().match(/^(\p{Extended_Pictographic}️?)\s*(.*)$/u);
+      const ico = m ? m[1] : '•', lb = m ? m[2] : (tn ? tn.textContent.trim() : '');
+      icons.set(b, { ico, lb });
+      if(tn){ const frag = document.createElement('span'); frag.className = 'sn-t-lb'; frag.textContent = lb; tn.replaceWith(frag); }
+      const i = document.createElement('span'); i.className = 'sn-t-ico'; i.textContent = ico; b.prepend(i);
+      b.style.setProperty('--tile', COLORS[b.dataset.dashtab] || 'var(--signal)');
+    });
+
+    // Slide-out panel
+    const overlay = document.createElement('div'); overlay.className = 'sn-overlay';
+    const drawer = document.createElement('aside'); drawer.className = 'sn-drawer'; drawer.setAttribute('aria-label', 'Menu'); drawer.setAttribute('aria-hidden', 'true');
+    drawer.innerHTML = `<div class="sn-head"><div class="av" id="snAv">S</div><div><div class="nm" id="snName">Student</div><div class="sub">Where do you want to go?</div></div><button type="button" class="sn-close" aria-label="Close menu">✕</button></div>
+      <div class="sn-body"><div class="sn-label">Sections</div><div class="sn-grid" id="snGrid"></div><div class="sn-label">Quick actions</div><div class="sn-actions" id="snActions"></div></div>`;
+    document.body.append(overlay, drawer);
+    const grid = drawer.querySelector('#snGrid');
+    btns.forEach(b => grid.appendChild(b));
+    const acts = aside.querySelector('.dash-sidebar-actions');
+    if(acts) [...acts.children].forEach(c => drawer.querySelector('#snActions').appendChild(c));
+
+    // Slim bar
+    const rail = document.createElement('nav'); rail.className = 'sn-rail'; rail.setAttribute('aria-label', 'Sections');
+    rail.innerHTML = `<button type="button" class="sn-menu-btn" aria-label="Open menu" aria-expanded="false"><span class="bars">☰</span><span>Menu</span></button><div class="sn-sep"></div>`;
+    const mirrors = btns.map(b => {
+      const m = document.createElement('button'); m.type = 'button'; m.className = 'sn-ico'; m.textContent = icons.get(b).ico;
+      m.setAttribute('aria-label', icons.get(b).lb); m.dataset.tip = icons.get(b).lb;
+      m.addEventListener('click', ()=> b.click());
+      rail.appendChild(m); return [b, m];
+    });
+    aside.before(rail);
+    document.getElementById('studentDashboard').classList.add('sn-on');
+
+    const tip = document.createElement('div'); tip.className = 'sn-tip'; document.body.appendChild(tip);
+    rail.addEventListener('mouseover', e => { const t = e.target.closest('.sn-ico'); if(!t || matchMedia('(max-width:900px)').matches) return; const r = t.getBoundingClientRect(); tip.textContent = t.dataset.tip; tip.style.left = (r.right + 10) + 'px'; tip.style.top = (r.top + r.height / 2 - 13) + 'px'; tip.classList.add('show'); });
+    rail.addEventListener('mouseout', ()=> tip.classList.remove('show'));
+
+    const menuBtn = rail.querySelector('.sn-menu-btn');
+    function open(){ overlay.classList.add('open'); drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); menuBtn.setAttribute('aria-expanded', 'true');
+      const nm = (document.getElementById('dashSidebarName') || {}).textContent || 'Student';
+      drawer.querySelector('#snName').textContent = nm; drawer.querySelector('#snAv').textContent = (nm.trim()[0] || 'S').toUpperCase();
+      setTimeout(()=>{ const a = grid.querySelector('.dash-tab-btn.active') || grid.querySelector('.dash-tab-btn'); a && a.focus(); }, 60); }
+    function close(){ overlay.classList.remove('open'); drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); menuBtn.setAttribute('aria-expanded', 'false'); }
+    menuBtn.addEventListener('click', open);
+    overlay.addEventListener('click', close);
+    drawer.querySelector('.sn-close').addEventListener('click', close);
+    document.addEventListener('keydown', e => { if(e.key === 'Escape' && drawer.classList.contains('open')) close(); });
+    btns.forEach(b => b.addEventListener('click', ()=> setTimeout(close, 120)));
+    drawer.querySelector('#snActions').addEventListener('click', ()=> setTimeout(close, 120));
+
+    // Keep the bar in step with the buttons (active tab, hidden tabs, unread badge).
+    const sync = ()=>{
+      let dot = false;
+      mirrors.forEach(([b, m]) => {
+        m.classList.toggle('active', b.classList.contains('active'));
+        m.hidden = b.style.display === 'none';
+        const badge = b.querySelector('#assistantChatNotifBadge');
+        const on = !!(badge && badge.style.display !== 'none' && badge.textContent.trim() !== '');
+        let d = m.querySelector('.sn-dot'); if(on && !d){ d = document.createElement('span'); d.className = 'sn-dot'; m.appendChild(d); } else if(!on && d) d.remove();
+        dot = dot || on;
+      });
+      let md = menuBtn.querySelector('.sn-dot'); if(dot && !md){ md = document.createElement('span'); md.className = 'sn-dot'; menuBtn.appendChild(md); } else if(!dot && md) md.remove();
+    };
+    new MutationObserver(sync).observe(grid, { attributes: true, subtree: true, childList: true, characterData: true, attributeFilter: ['class', 'style'] });
+    sync();
+  })();
+</script>
+
+<style>
+  /* ---------------- OVERVIEW: "Today" cards + Continue button ---------------- */
+  .ov-on .dash-overview-top{ display:none !important; }
+  .ov-continue{ display:flex; align-items:center; gap:16px; width:100%; box-sizing:border-box; text-align:left; cursor:pointer; border:none; border-radius:18px; padding:18px 20px; margin-bottom:16px; color:#fff; font:inherit;
+    background:linear-gradient(120deg, var(--grad-a), var(--grad-b)); box-shadow:0 10px 30px rgba(90,100,255,.28); transition:transform .15s, box-shadow .15s; }
+  .ov-continue:hover{ transform:translateY(-2px); box-shadow:0 14px 34px rgba(90,100,255,.36); }
+  .ov-continue .ic{ width:54px; height:54px; border-radius:15px; background:rgba(255,255,255,.18); display:flex; align-items:center; justify-content:center; font-size:1.6rem; flex-shrink:0; }
+  .ov-continue .tx{ flex:1; min-width:0; }
+  .ov-continue .k, .ov-continue .t, .ov-continue .s{ display:block; }
+  .ov-continue .k{ font-size:0.72rem; letter-spacing:.12em; text-transform:uppercase; opacity:.85; font-weight:700; }
+  .ov-continue .t{ font-size:1.12rem; font-weight:700; margin-top:2px; overflow-wrap:anywhere; }
+  .ov-continue .s{ font-size:0.84rem; opacity:.9; margin-top:2px; }
+  .ov-continue .go{ background:#fff; color:#2b2f77; font-weight:700; border-radius:999px; padding:10px 18px; font-size:0.9rem; white-space:nowrap; }
+  .ov-continue.calm{ background:linear-gradient(120deg, #1fb87a, #18a0c8); box-shadow:0 10px 30px rgba(31,184,122,.25); }
+  .ov-today{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:22px; }
+  .ov-card{ all:unset; box-sizing:border-box; cursor:pointer; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px 16px; display:flex; flex-direction:column; gap:6px; min-width:0; position:relative; overflow:hidden; transition:border-color .15s, transform .15s; }
+  .ov-card:hover{ border-color:var(--c); transform:translateY(-2px); }
+  .ov-card:focus-visible{ outline:2px solid var(--signal); outline-offset:2px; }
+  .ov-card::before{ content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--c); }
+  .ov-card .h{ display:flex; align-items:center; gap:8px; font-size:0.72rem; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:700; }
+  .ov-card .h .e{ font-size:1.05rem; letter-spacing:0; }
+  .ov-card .v{ font-family:'Space Grotesk',sans-serif; font-size:1.7rem; font-weight:700; line-height:1.1; color:var(--text); overflow-wrap:anywhere; }
+  .ov-card .v small{ font-size:0.9rem; color:var(--muted); font-weight:600; }
+  .ov-card .n{ font-size:0.8rem; color:var(--muted); }
+  .ov-bar{ height:6px; border-radius:99px; background:var(--panel-2); overflow:hidden; }
+  .ov-bar i{ display:block; height:100%; background:var(--c); border-radius:99px; }
+  .ov-course{ font-size:0.82rem; color:var(--muted); margin:-4px 0 12px; }
+  @media(max-width:1000px){ .ov-today{ grid-template-columns:repeat(2, minmax(0,1fr)); } }
+  @media(max-width:560px){
+    .ov-continue{ padding:14px; gap:12px; flex-wrap:wrap; }
+    .ov-continue .ic{ width:44px; height:44px; font-size:1.3rem; }
+    .ov-continue .go{ width:100%; text-align:center; box-sizing:border-box; }
+    .ov-card .v{ font-size:1.4rem; }
+  }
+</style>
+
+<script>
+  /* =====================================================================
+     OVERVIEW — a big "Continue where you left off" button and four
+     "Today" cards (homework left, next session, expected score, streak)
+     replace the Course / Grade / Student number / Status boxes.
+     ===================================================================== */
+  (function(){
+    const panel = document.getElementById('tabOverview');
+    if(!panel) return;
+    const top = panel.querySelector('.dash-overview-top');
+    const wrap = document.createElement('div'); wrap.id = 'ovWrap';
+    wrap.innerHTML = '<div class="ov-course" id="ovCourse"></div><button type="button" class="ov-continue" id="ovContinue" hidden></button><div class="ov-today" id="ovToday"></div>';
+    panel.prepend(wrap);
+    document.getElementById('studentDashboard').classList.add('ov-on');
+    const goTab = t => { const b = document.querySelector(`.dash-tab-btn[data-dashtab="${t}"]`); if(b) b.click(); };
+    const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const fmtTime = t => { if(!/^\d{1,2}:\d{2}/.test(t || '')) return ''; let [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; };
+    let continueAction = null;
+
+    async function openHw(id){
+      const btn = document.getElementById('ovContinue'); btn.disabled = true;
+      try{
+        let full = await dbGet('homework', id);
+        if(!full) full = cachedHomeworkRecord(id); else cacheHomeworkRecord(full);
+        if(!full){ alert("Couldn't open this homework — check your connection and try again."); return; }
+        startHomework(full);
+      } finally { btn.disabled = false; }
+    }
+
+    async function renderToday(){
+      if(!currentStudent) return;
+      const uname = currentStudent.username.trim().toLowerCase();
+      const course = currentStudent.course || '';
+      document.getElementById('ovCourse').textContent = course ? `📚 ${course}` : '';
+      const [hwAll, sessions, attIdx, streak] = await Promise.all([
+        fetchMyHomeworkIndex(), fetchAllSessions().catch(()=> []), fetchAttemptsIndex().catch(()=> []), getStreakCount().catch(()=> 0)
+      ]);
+      const mine = hwAll.filter(h => (h.username || '').trim().toLowerCase() === uname && isHomeworkPublished(h));
+      const open = mine.filter(h => h.status !== 'completed').sort((a, b) => new Date(a.publishAt || a.ts || 0) - new Date(b.publishAt || b.ts || 0));
+      const today = dayKey(new Date());
+      const doneToday = mine.filter(h => h.status === 'completed' && h.submittedAt && dayKey(new Date(h.submittedAt)) === today).length;
+      const total = mine.length, done = total - open.length;
+
+      // ---- Continue where you left off ----
+      const btn = document.getElementById('ovContinue');
+      const inProg = open.map(h => ({ h, p: loadInProgress(h.id) })).filter(x => x.p && x.p.answers.some(a => a != null))
+        .sort((a, b) => (b.p.ts || 0) - (a.p.ts || 0))[0];
+      let html;
+      if(inProg){
+        const n = inProg.p.answers.filter(a => a != null).length, of = inProg.p.answers.length;
+        html = `<span class="ic">▶️</span><span class="tx"><span class="k">Continue where you left off</span><span class="t">${esc(inProg.h.title || 'Homework')}</span><span class="s">${n} of ${of} answered — your answers are saved</span></span><span class="go">Continue →</span>`;
+        continueAction = ()=> openHw(inProg.h.id); btn.classList.remove('calm');
+      } else if(open.length){
+        const h = open[0];
+        html = `<span class="ic">📘</span><span class="tx"><span class="k">Next up</span><span class="t">${esc(h.title || 'Homework')}</span><span class="s">${open.length === 1 ? 'Your last homework left' : `${open.length} homeworks left — start with this one`}</span></span><span class="go">Start →</span>`;
+        continueAction = ()=> openHw(h.id); btn.classList.remove('calm');
+      } else {
+        html = `<span class="ic">🎉</span><span class="tx"><span class="k">All homework done</span><span class="t">${total ? 'Nothing left — great work!' : 'No homework yet'}</span><span class="s">Practise your weak points to keep improving</span></span><span class="go">Weak points →</span>`;
+        continueAction = ()=> goTab('tabWeakPoints'); btn.classList.add('calm');
+      }
+      btn.innerHTML = html; btn.hidden = false;
+
+      // ---- Next session ----
+      const now = Date.now();
+      const nextS = sessions.filter(s => !s._index && (s.username || '').trim().toLowerCase() === uname && s.date)
+        .map(s => ({ s, at: new Date(`${s.date}T${/^\d{1,2}:\d{2}/.test(s.time || '') ? s.time.slice(0, 5).padStart(5, '0') : '23:59'}:00`) }))
+        .filter(x => x.at.getTime() > now - 90 * 60000).sort((a, b) => a.at - b.at)[0];
+      let sessV = '—', sessN = 'No session scheduled';
+      if(nextS){
+        const dd = Math.round((new Date(nextS.s.date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 864e5);
+        const mins = Math.round((nextS.at.getTime() - now) / 60000);
+        sessV = dd === 0 ? (mins > 0 && mins < 120 ? `in ${mins} min` : 'Today') : dd === 1 ? 'Tomorrow' : `in ${dd} days`;
+        sessN = `${nextS.at.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}${fmtTime(nextS.s.time) ? ' · ' + fmtTime(nextS.s.time) : ''}`;
+      }
+
+      // ---- Expected score ----
+      const myAtt = attIdx.filter(a => (a.username || '').trim().toLowerCase() === uname);
+      const timeline = [
+        ...mine.filter(h => h.status === 'completed').map(h => ({ date: h.submittedAt || h.ts, pct: h.score ? h.score.pct : null })),
+        ...myAtt.map(a => ({ date: a.ts, pct: a.pct }))
+      ].filter(t => t.date && t.pct != null);
+      const fc = timeline.length ? computeForecast(timeline) : null;
+      const est = isEstCourse(course);
+      const scoreV = fc ? (est ? `${pctToEstScore(fc.current)}<small> / 800</small>` : `${fc.current}<small>%</small>`) : '—';
+      const scoreN = !fc ? 'Finish homework to see it' : fc.canForecast && fc.projected !== fc.current
+        ? `${fc.projected > fc.current ? '📈 going up' : '📉 going down'} — ${est ? pctToEstScore(fc.projected) : fc.projected + '%'} in 4 weeks`
+        : 'Based on your recent marks';
+
+      const pct = total ? Math.round(done / total * 100) : 0;
+      const cards = [
+        { c: '#3b9bff', e: '📘', h: 'Homework', v: open.length ? `${open.length}<small> left</small>` : '✓<small> all done</small>', n: `${done} of ${total} done${doneToday ? ` · ${doneToday} today` : ''}`, bar: pct, go: 'tabHw' },
+        { c: '#8b6cff', e: '📅', h: 'Next session', v: esc(sessV), n: esc(sessN), go: null },
+        { c: '#f5a524', e: '🎯', h: est ? 'Expected EST' : 'Expected score', v: scoreV, n: scoreN, go: 'chart' },
+        { c: '#ff6b4a', e: '🔥', h: 'Streak', v: `${streak}<small> on time</small>`, n: streak ? 'homework on time in a row' : 'Finish homework on time to start one', go: 'tabHw' }
+      ];
+      const box = document.getElementById('ovToday');
+      box.innerHTML = cards.map((c, i) => `<button type="button" class="ov-card" style="--c:${c.c}" data-i="${i}">
+        <span class="h"><span class="e">${c.e}</span>${c.h}</span><span class="v">${c.v}</span>
+        ${c.bar != null ? `<span class="ov-bar"><i style="width:${c.bar}%"></i></span>` : ''}<span class="n">${c.n}</span></button>`).join('');
+      box.querySelectorAll('.ov-card').forEach(el => el.addEventListener('click', ()=>{
+        const g = cards[+el.dataset.i].go;
+        if(g === 'chart'){ const w = document.getElementById('myProgressChartWrap'); if(w) w.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        else if(g) goTab(g);
+        else { const r = document.getElementById('sessionReminder'); if(r) r.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      }));
+    }
+    document.getElementById('ovContinue').addEventListener('click', ()=>{ if(continueAction) continueAction(); });
+
+    const orig = renderOverview;
+    renderOverview = async function(){
+      const r = await orig.apply(this, arguments);
+      try{ await renderToday(); }catch(e){ console.error('today cards', e); }
+      return r;
+    };
+    if(currentStudent) renderToday().catch(()=>{});
+  })();
+</script>
+<style>
+  /* ---------------- LIGHT THEME: readable accent text ----------------
+     The teal, orange, green and gold used for text were too pale on the
+     white cards (contrast below the readable minimum). Slightly deeper
+     shades keep the same look but read clearly. */
+  :root[data-theme="light"]{
+    --signal:#0B7C84;
+    --ember:#C23A1E;
+    --success:#0A7A4C;
+    --gold:#8C6608;
+    --amber:#8C5D06;
+    --warn:#8C5D06;
+    --rank-1:#9A700C;
+    --rank-3:#8E5B22;
+    --chart-line:#0B7C84;
+  }
+  :root[data-theme="light"] .ov-continue .go{ color:#0B5F66; }
+  :root[data-theme="light"] .status-pending{ background:rgba(169,112,11,0.12); color:#8C5D06; }
+  :root[data-theme="light"] .skill-course-filter-btn.active{ color:var(--signal); background:var(--accent-wash); }
+</style>
+
 </body>
 </html>
