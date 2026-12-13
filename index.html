@@ -18102,7 +18102,24 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       detailEl.textContent = `${when}${tm ? ' at ' + tm : ''}${dd > 1 ? ` (in ${dd} days)` : ''}`;
       topicEl.textContent = (next.topic || '') + (next.seriesTotal && !/session \d+/i.test(next.topic || '') ? ` · Session ${next.seriesNo} of ${next.seriesTotal}` : '');
       document.getElementById('sessionReminder').classList.toggle('is-today', dd === 0);
-      if(next.link){
+      // The join link, meeting ID and passcode stay hidden until 5 minutes before the start.
+      clearTimeout(window.__sessOpenTimer);
+      let infoEl = document.getElementById('sessionReminderJoinInfo');
+      if(!infoEl){ infoEl = document.createElement('div'); infoEl.id = 'sessionReminderJoinInfo'; infoEl.className = 'topic sess-join-info'; topicEl.after(infoEl); }
+      infoEl.innerHTML = '';
+      const hasJoin = !!(next.link || next.meetingId || next.passcode);
+      const tOk = /^\d{1,2}:\d{2}/.test(next.time || '');
+      const startAt = new Date(`${next.date}T${tOk ? next.time.slice(0, 5).padStart(5, '0') : '00:00'}:00`);
+      const openAt = startAt.getTime() - 5 * 60 * 1000;
+      const isOpen = Date.now() >= openAt;
+      if(hasJoin && !isOpen){
+        infoEl.textContent = `🔒 The join link${next.meetingId || next.passcode ? ', meeting ID and passcode' : ''} will show here 5 minutes before the session starts.`;
+        const wait = openAt - Date.now();
+        if(wait < 864e5) window.__sessOpenTimer = setTimeout(()=>{ try{ renderStudentSessions(); }catch(e){} }, wait + 1000);
+      } else if(hasJoin && (next.meetingId || next.passcode)){
+        infoEl.innerHTML = [next.meetingId ? `Meeting ID: <b>${esc(next.meetingId)}</b>` : '', next.passcode ? `Passcode: <b>${esc(next.passcode)}</b>` : ''].filter(Boolean).join(' · ');
+      }
+      if(next.link && isOpen){
         joinBtn.style.display = '';
         if(hasOpenAttendanceSegment(next)){
           joinBtn.textContent = '✅ I\'ve left the session';
@@ -18120,6 +18137,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       detailEl.textContent = 'No upcoming session scheduled yet.';
       topicEl.textContent = '';
       joinBtn.style.display = 'none';
+      const infoOld = document.getElementById('sessionReminderJoinInfo'); if(infoOld) infoOld.innerHTML = '';
     }
 
     const historyList = document.getElementById('sessionHistoryList');
@@ -31914,6 +31932,9 @@ function scWire(){
         <label><span class="field-label">To day</span><input type="date" id="asTo" class="as-in"></label>
         <label><span class="field-label">Session name</span><input type="text" id="asTopic" class="as-in" placeholder="e.g. EST Math — live class"></label>
         <label style="grid-column:1/-1;"><span class="field-label">Join link (optional — Zoom, Meet…)</span><input type="url" id="asLink" class="as-in" placeholder="https://zoom.us/j/…"></label>
+        <label><span class="field-label">Meeting ID (optional)</span><input type="text" id="asMeetId" class="as-in" placeholder="e.g. 812 3456 7890" autocomplete="off"></label>
+        <label><span class="field-label">Passcode (optional)</span><input type="text" id="asPass" class="as-in" placeholder="e.g. 4821" autocomplete="off"></label>
+        <p class="as-series" style="grid-column:1/-1; margin:0;">Students only see the link, meeting ID and passcode from 5 minutes before each session starts.</p>
       </div>
       <label class="as-check"><input type="checkbox" id="asNumber" checked> Number them (Session 1, Session 2, …)</label>
       <div class="as-preview" id="asPreview" aria-live="polite"></div>
@@ -32076,6 +32097,7 @@ function scWire(){
               <div class="cd-sched-topic">${esc(g.topic || 'Session')}</div>
               <div class="cd-muted">${g.time ? '🕒 ' + esc(fmtTime(g.time)) + ' · ' : ''}${n} student${n === 1 ? '' : 's'}${g.courses.size ? ' · ' + esc([...g.courses].join(', ')) : ''}${g.link ? ` · <a href="${esc(g.link)}" target="_blank" rel="noopener">join link</a>` : ''}</div>
               ${g.series && g.series.seriesTotal ? `<div class="as-series">Session ${g.series.seriesNo} of ${g.series.seriesTotal}</div>` : ''}
+              ${r0.meetingId || r0.passcode ? `<div class="as-series">${r0.meetingId ? 'Meeting ID ' + esc(r0.meetingId) : ''}${r0.meetingId && r0.passcode ? ' · ' : ''}${r0.passcode ? 'Passcode ' + esc(r0.passcode) : ''}</div>` : ''}
               ${att}${files}
             </div>
           </div>
@@ -32097,6 +32119,8 @@ function scWire(){
             <label><span class="field-label">Date</span><input type="date" class="as-in se-date" value="${g.date}"></label>
             <label><span class="field-label">Time</span><input type="time" class="as-in se-time" value="${esc(g.time)}"></label>
             <label><span class="field-label">Join link</span><input type="url" class="as-in se-link" value="${esc(g.link)}"></label>
+            <label><span class="field-label">Meeting ID</span><input type="text" class="as-in se-mid" value="${esc(r0.meetingId || '')}"></label>
+            <label><span class="field-label">Passcode</span><input type="text" class="as-in se-pass" value="${esc(r0.passcode || '')}"></label>
             <div class="cd-actions" style="grid-column:1/-1;"><button type="button" class="btn btn-primary cd-small" data-a="saveedit">Save for all ${n}</button><button type="button" class="btn btn-ghost cd-small" data-a="close">Cancel</button></div>
           </div>` : ''}
         </section>`;
@@ -32136,7 +32160,8 @@ function scWire(){
         } else {
           const date = card.querySelector('.se-date').value;
           if(!date){ alert('Pick a date.'); return; }
-          patch = { topic: card.querySelector('.se-topic').value.trim(), date, time: card.querySelector('.se-time').value, link: card.querySelector('.se-link').value.trim() || null };
+          patch = { topic: card.querySelector('.se-topic').value.trim(), date, time: card.querySelector('.se-time').value, link: card.querySelector('.se-link').value.trim() || null,
+            meetingId: card.querySelector('.se-mid').value.trim() || null, passcode: card.querySelector('.se-pass').value.trim() || null };
         }
         b.disabled = true; b.textContent = 'Saving…';
         try{
@@ -32163,11 +32188,12 @@ function scWire(){
       const ds = dates(), users = [...sel], btn = $('asSave'), hint = $('asHint');
       if(!users.length || !ds.length) return;
       const base = $('asTopic').value.trim() || 'Session', numbered = $('asNumber').checked;
+      const meetingId = $('asMeetId').value.trim() || null, passcode = $('asPass').value.trim() || null;
       const link = $('asLink').value.trim() || null, seriesId = generateId('series'), now = new Date().toISOString();
       if(ds.length * users.length > 150 && !confirm(`This adds ${ds.length} sessions for ${users.length} students (${ds.length * users.length} records). Continue?`)) return;
       const rows = [];
       ds.forEach((date, i) => users.forEach(username => rows.push({
-        id: generateId('sess'), username, date, time: timeFor(date), link,
+        id: generateId('sess'), username, date, time: timeFor(date), link, meetingId, passcode,
         topic: numbered ? `${base} — Session ${i + 1}` : base,
         seriesId, seriesName: base, seriesNo: i + 1, seriesTotal: ds.length,
         recordingUrl: null, recordingViewLimit: null, recordingViews: 0, pdfUrl: null, ts: now
