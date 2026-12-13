@@ -7784,6 +7784,16 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <div class="wai-modes" id="waiModes" style="display:none;">
         <button type="button" class="sh-chip active" data-wmode="chats">💬 Conversations</button>
         <button type="button" class="sh-chip" data-wmode="reports">📊 Report delivery</button>
+        <button type="button" class="sh-chip" data-wmode="pfb">👪 Parent feedback</button>
+      </div>
+      <div id="waiPfb" style="display:none;">
+        <div class="wai-rep-tools">
+          <select id="waiPfbWeek" aria-label="Week"></select>
+          <button type="button" class="btn btn-ghost air-small" id="waiPfbRefresh">Refresh</button>
+          <span class="air-muted air-tight">Every week parents get an Arabic questionnaire on WhatsApp (9 questions). Their answers appear here as they reply.</span>
+        </div>
+        <div id="waiPfbSum"></div>
+        <div id="waiPfbList"><div class="admin-empty">Loading…</div></div>
       </div>
       <div id="waiReports" style="display:none;">
         <div class="wai-rep-tools">
@@ -30347,6 +30357,19 @@ function scWire(){
   .wai-msg.model,.wai-msg.admin{ align-self:flex-end; background:var(--accent-wash); border:1px solid var(--line); }
   .wai-msg-meta{ font-size:0.72rem; color:var(--muted); margin-top:4px; }
   .wai-reply{ border-top:1px solid var(--line); padding:12px 14px; }
+  .pfb-cards{ display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; margin:12px 0; }
+  .pfb-card{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:grid; gap:4px; font-size:0.82rem; color:var(--muted); }
+  .pfb-card b{ font-size:1.25rem; color:var(--text); } .pfb-card em{ font-style:normal; color:var(--text); }
+  .pfb-item{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-bottom:10px; }
+  .pfb-item.muted{ opacity:.8; }
+  .pfb-head{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .pfb-state{ font-size:0.8rem; color:var(--muted); margin-left:auto; }
+  .pfb-rows{ display:grid; gap:4px; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+  .pfb-row{ display:grid; grid-template-columns:200px 1fr; gap:10px; font-size:0.86rem; }
+  .pfb-row > span{ color:var(--muted); } .pfb-row b{ font-weight:600; }
+  .pfb-st{ color:#f5a524; letter-spacing:1px; } .pfb-st i{ font-style:normal; color:var(--line-strong, #555); }
+  .pfb-c{ font-weight:500; white-space:pre-wrap; overflow-wrap:anywhere; }
+  @media(max-width:560px){ .pfb-row{ grid-template-columns:1fr; gap:0; } }
   .wai-modes{ display:flex; gap:8px; margin:0 0 14px; flex-wrap:wrap; }
   .wai-rep-tools{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
   .wai-rep-tools select{ background:var(--ink); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 12px; font:inherit; font-size:0.9rem; min-width:180px; }
@@ -30423,6 +30446,7 @@ function scWire(){
       $('waiWrap').style.display = 'none';
       $('waiModes').style.display = 'none';
       $('waiReports').style.display = 'none';
+      $('waiPfb').style.display = 'none';
       $('waiKeyMsg').textContent = msg || '';
       stopTimer();
     }
@@ -30528,7 +30552,9 @@ function scWire(){
       document.querySelectorAll('#waiModes [data-wmode]').forEach(b => b.classList.toggle('active', b.dataset.wmode === m));
       $('waiWrap').style.display = m === 'chats' ? '' : 'none';
       $('waiReports').style.display = m === 'reports' ? '' : 'none';
+      $('waiPfb').style.display = m === 'pfb' ? '' : 'none';
       if(m === 'reports') loadReports();
+      if(m === 'pfb') loadPfb();
     }
     function repStatus(x){ return x.status === 'failed' ? 'failed' : (x.delivery || 'sent'); }
     function renderReports(){
@@ -30571,6 +30597,59 @@ function scWire(){
       }
     }
 
+    // ---- 👪 Weekly parent feedback (Arabic questionnaire on WhatsApp) ----
+    const PFB_Q = [
+      ['overall', 'Overall week', 'rate'], ['teaching', "Mr. Mohamed's teaching", 'rate'], ['assistants', 'Assistants follow-up', 'rate'],
+      ['homework', 'Homework amount', 'pick'], ['progress', 'Child improving', 'pick'], ['motivation', 'Child motivated', 'pick'],
+      ['reports', 'Daily WhatsApp reports', 'rate'], ['organization', 'Organisation & timing', 'rate'], ['comment', 'Comments', 'text']
+    ];
+    const PFB_PICK = { homework: { little: 'Too little', right: 'Just right', much: 'Too much' }, progress: { yes: 'Yes, clearly', some: 'A little', no: 'No' }, motivation: { yes: 'Yes', some: 'Somewhat', no: 'No' } };
+    let pfbRows = [], pfbFilter = 'done';
+    const pfbStars = n => `<span class="pfb-st">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span> ${n}/5`;
+    function renderPfb(){
+      const done = pfbRows.filter(r => r.status === 'done');
+      const started = pfbRows.filter(r => r.status === 'in_progress');
+      const waiting = pfbRows.filter(r => r.status === 'sent');
+      const failed = pfbRows.filter(r => r.status === 'failed');
+      const avg = k => { const v = pfbRows.map(r => r.answers && r.answers[k]).filter(x => typeof x === 'number'); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : '—'; };
+      const cnt = (k, v) => pfbRows.filter(r => r.answers && r.answers[k] === v).length;
+      $('waiPfbSum').innerHTML = pfbRows.length ? `<div class="pfb-cards">
+          ${PFB_Q.filter(q => q[2] === 'rate').map(q => `<div class="pfb-card"><span>${h(q[1])}</span><b>⭐ ${avg(q[0])}</b></div>`).join('')}
+          ${PFB_Q.filter(q => q[2] === 'pick').map(q => `<div class="pfb-card"><span>${h(q[1])}</span><em>${Object.entries(PFB_PICK[q[0]]).map(([v, l]) => `${h(l)} ${cnt(q[0], v)}`).join(' · ')}</em></div>`).join('')}
+        </div>
+        <div class="wai-rep-sum">${[['done', `✓ Answered ${done.length}`], ['in_progress', `… Started ${started.length}`], ['sent', `✉ Not started ${waiting.length}`], ['failed', `❌ Failed ${failed.length}`], ['all', `All ${pfbRows.length}`]]
+          .map(([k, l]) => `<button type="button" class="sh-chip${pfbFilter === k ? ' active' : ''}" data-pf="${k}">${l}</button>`).join('')}</div>` : '';
+      $('waiPfbSum').querySelectorAll('[data-pf]').forEach(b => b.addEventListener('click', () => { pfbFilter = b.dataset.pf; renderPfb(); }));
+      const list = pfbRows.filter(r => pfbFilter === 'all' || r.status === pfbFilter);
+      if(!pfbRows.length){ $('waiPfbList').innerHTML = '<div class="admin-empty">No questionnaires sent yet. They go out every Friday at 7 PM (Cairo) once Meta approves the template.</div>'; return; }
+      if(!list.length){ $('waiPfbList').innerHTML = '<div class="admin-empty">Nobody here.</div>'; return; }
+      $('waiPfbList').innerHTML = list.map(r => {
+        const a = r.answers || {};
+        const rowsHtml = PFB_Q.filter(q => a[q[0]] != null).map(q => `<div class="pfb-row"><span>${h(q[1])}</span><b>${q[2] === 'rate' ? pfbStars(Number(a[q[0]])) : q[2] === 'pick' ? h(PFB_PICK[q[0]][a[q[0]]] || a[q[0]]) : `<span class="pfb-c" dir="auto">${h(a[q[0]])}</span>`}</b></div>`).join('');
+        const state = r.status === 'done' ? `✓ Answered ${h(fmtTime(r.done_at))}` : r.status === 'in_progress' ? `Started — on question ${Math.min(9, (r.step || 0) + 1)} of 9` : r.status === 'failed' ? `❌ Not delivered: ${h(String(r.error || '').replace(/^Error: /, '').slice(0, 120))}` : (r.read_at ? `Read ${h(fmtTime(r.read_at))}, not started` : (r.delivery === 'delivered' ? 'Delivered, not opened' : 'Sent'));
+        return `<section class="pfb-item${r.status === 'done' ? '' : ' muted'}">
+          <div class="pfb-head"><b>${h((r.students || []).join(', ') || '—')}</b><span class="air-muted">${h(prettyPhone(r.phone))}</span><span class="pfb-state">${state}</span>
+          <button type="button" class="btn btn-ghost air-small" data-chat="${h(r.phone)}">💬 Chat</button></div>
+          ${rowsHtml ? `<div class="pfb-rows">${rowsHtml}</div>` : ''}</section>`;
+      }).join('');
+      $('waiPfbList').querySelectorAll('[data-chat]').forEach(b => b.addEventListener('click', () => { setMode('chats'); openThread(b.dataset.chat); }));
+    }
+    async function loadPfb(){
+      const sel = $('waiPfbWeek');
+      $('waiPfbList').innerHTML = '<div class="admin-empty">Loading…</div>';
+      try{
+        const r = await call('feedback', sel.value ? { week: sel.value } : {});
+        const weeks = r.weeks || [];
+        const label = w => { const [y, n] = w.split('-W').map(Number); const d = new Date(Date.UTC(y, 0, 4)); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + (n - 1) * 7); return 'Week of ' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+        sel.innerHTML = weeks.map(w => `<option value="${h(w)}">${h(label(w))}</option>`).join('') || '<option value="">No weeks yet</option>';
+        if(r.week) sel.value = r.week;
+        pfbRows = r.rows || [];
+        renderPfb();
+      }catch(e){
+        if(e.message !== 'bad-key') $('waiPfbList').innerHTML = `<div class="admin-empty">Couldn't load: ${h(e.message)}</div>`;
+      }
+    }
+
     function stopTimer(){ if(timer){ clearInterval(timer); timer = null; } }
     function startTimer(){
       stopTimer();
@@ -30579,6 +30658,7 @@ function scWire(){
         const overlay = document.getElementById('adminOverlay');
         if(!panel || !panel.classList.contains('active') || (overlay && !overlay.classList.contains('open'))){ stopTimer(); return; }
         if(mode === 'reports'){ loadReports(); return; }
+        if(mode === 'pfb'){ loadPfb(); return; }
         loadList().then(() => { if(currentPhone) openThread(currentPhone, true); });
       }, 20000);
     }
@@ -30599,6 +30679,8 @@ function scWire(){
       document.querySelectorAll('#waiModes [data-wmode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.wmode)));
       $('waiRepDay').addEventListener('change', loadReports);
       $('waiRepRefresh').addEventListener('click', loadReports);
+      $('waiPfbWeek').addEventListener('change', loadPfb);
+      $('waiPfbRefresh').addEventListener('click', loadPfb);
     }
 
     window.waInboxOpen = function(){
@@ -31946,6 +32028,13 @@ function scWire(){
   .as-panel .cd-actions .btn{ width:auto; }
   .as-series{ font-size:0.74rem; color:var(--muted); }
   .as-more{ width:100%; margin-top:8px; }
+  .as-fb-sum{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .as-fb-k{ font-size:0.78rem; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:2px 8px; }
+  .as-fb-row{ display:grid; grid-template-columns:auto auto 1fr; gap:10px; align-items:baseline; font-size:0.88rem; padding:6px 0; border-bottom:1px solid var(--line); }
+  .as-fb-row:last-of-type{ border-bottom:none; }
+  .as-fb-st{ color:#f5a524; letter-spacing:1px; white-space:nowrap; } .as-fb-st i{ font-style:normal; color:var(--line-strong, #555); }
+  .as-fb-c{ color:var(--text); overflow-wrap:anywhere; }
+  @media(max-width:560px){ .as-fb-row{ grid-template-columns:auto 1fr; } .as-fb-c{ grid-column:1/-1; } }
   .as-daytimes{ display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:8px; margin-top:10px; }
   .as-daytimes label{ display:flex; align-items:center; gap:8px; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:6px 10px; font-size:0.86rem; font-weight:600; }
   .as-daytimes label span{ min-width:34px; }
@@ -31996,6 +32085,7 @@ function scWire(){
       <button type="button" class="cd-chip active" data-asf="upcoming">Upcoming</button>
       <button type="button" class="cd-chip" data-asf="files">📎 Needs PDF / recording</button>
       <button type="button" class="cd-chip" data-asf="past">Past</button>
+      <button type="button" class="cd-chip" data-asf="fb">⭐ Feedback</button>
       <select id="asListCourse" class="as-in"><option value="">All courses</option></select>
       <button type="button" class="btn btn-ghost" id="asRefresh" style="width:auto;">Refresh</button>
     </div>
@@ -32117,7 +32207,8 @@ function scWire(){
         const by = [...new Set(marked.map(r => r.coordAttendance.by).filter(Boolean))];
         return { ...g, start, started: start.getTime() <= now, marked: marked.length, by,
           pdf: g.rows.filter(r => r.pdfUrl).length, rec: g.rows.filter(r => r.recordingUrl).length,
-          series: g.rows.find(r => r.seriesNo) || null };
+          series: g.rows.find(r => r.seriesNo) || null,
+          fb: g.rows.filter(r => r.feedback && r.feedback.rating) };
       }).sort((a, b) => a.start - b.start);
       renderStudents(); renderList();
     }
@@ -32127,10 +32218,13 @@ function scWire(){
       let list = groups.filter(g => !c || g.courses.has(c));
       list = filter === 'upcoming' ? list.filter(g => !g.started)
         : filter === 'files' ? list.filter(g => g.started && (g.pdf < g.rows.length || g.rec < g.rows.length)).reverse()
+        : filter === 'fb' ? list.filter(g => g.fb.length).sort((a, b) => b.start - a.start)
         : list.filter(g => g.started).reverse();
       const shown = showAll ? list : list.slice(0, 20);
       document.querySelectorAll('#asWrap [data-asf]').forEach(b => b.classList.toggle('active', b.dataset.asf === filter));
-      $('asList').innerHTML = shown.map(g => {
+      const allFb = list.flatMap(g => g.fb.map(r => r.feedback.rating));
+      const fbHead = filter === 'fb' && allFb.length ? `<div class="cd-card as-fb-sum"><b>⭐ ${(allFb.reduce((a, b) => a + b, 0) / allFb.length).toFixed(1)} / 5</b> average from ${allFb.length} rating${allFb.length === 1 ? '' : 's'} on ${list.length} session${list.length === 1 ? '' : 's'} ${[5,4,3,2,1].map(k => `<span class="as-fb-k">${k}★ ${allFb.filter(x => x === k).length}</span>`).join('')}</div>` : '';
+      $('asList').innerHTML = fbHead + shown.map(g => {
         const n = g.rows.length, d = new Date(g.date + 'T00:00:00');
         const att = !g.started ? `<span class="cd-sched-state up">Coming up</span>`
           : g.marked === n ? `<span class="cd-sched-state ok">✓ Attendance done${g.by.length ? ' by ' + esc(g.by.join(', ')) : ''}</span>`
@@ -32147,11 +32241,13 @@ function scWire(){
               ${g.series && g.series.seriesTotal ? `<div class="as-series">Session ${g.series.seriesNo} of ${g.series.seriesTotal}</div>` : ''}
               ${r0.meetingId || r0.passcode ? `<div class="as-series">${r0.meetingId ? 'Meeting ID ' + esc(r0.meetingId) : ''}${r0.meetingId && r0.passcode ? ' · ' : ''}${r0.passcode ? 'Passcode ' + esc(r0.passcode) : ''}</div>` : ''}
               ${att}${files}
+              ${g.started ? `<div class="as-series">${g.fb.length ? `⭐ <b>${(g.fb.reduce((a, r) => a + r.feedback.rating, 0) / g.fb.length).toFixed(1)}</b> · ${g.fb.length} of ${n} rated` : 'No feedback yet'}</div>` : ''}
             </div>
           </div>
           <div class="cd-sched-names">${g.rows.map(r => `<span class="cd-name-chip${r.coordAttendance && r.coordAttendance.status ? ' s-' + esc(r.coordAttendance.status) : ''}" title="${esc(r.coordAttendance && r.coordAttendance.status || 'not marked')}">${esc(r.username)}</span>`).join('')}</div>
           <div class="cd-actions">
             <button type="button" class="cd-act${g.started && (g.pdf < n || g.rec < n) ? ' cd-act-strong' : ''}" data-a="files">📎 PDF &amp; recording</button>
+            ${g.fb.length ? `<button type="button" class="cd-act" data-a="fb">💬 Feedback (${g.fb.length})</button>` : ''}
             <button type="button" class="cd-act" data-a="edit">✏️ Edit</button>
             <button type="button" class="cd-act" data-a="del">🗑 Delete</button>
           </div>
@@ -32162,6 +32258,8 @@ function scWire(){
             <label><span class="field-label">Views allowed per student (blank = unlimited)</span><input type="number" min="1" class="as-in as-lim" value="${r0.recordingViewLimit || ''}"></label>
             <div class="cd-actions"><button type="button" class="btn btn-primary cd-small" data-a="savefiles">Save for all ${n}</button><button type="button" class="btn btn-ghost cd-small" data-a="close">Cancel</button><span class="cd-hint as-msg"></span></div>
           </div>` : ''}
+          ${open && openMode === 'fb' ? `<div class="as-panel">${g.fb.slice().sort((a, b) => a.feedback.rating - b.feedback.rating).map(r => `<div class="as-fb-row"><span class="as-fb-st">${'★'.repeat(r.feedback.rating)}<i>${'★'.repeat(5 - r.feedback.rating)}</i></span><b>${esc(r.username)}</b><span class="as-fb-c">${esc(r.feedback.comment || '')}</span></div>`).join('')}
+            ${n - g.fb.length ? `<div class="as-series">Not rated yet: ${g.rows.filter(r => !(r.feedback && r.feedback.rating)).map(r => esc(r.username)).join(', ')}</div>` : ''}</div>` : ''}
           ${open && openMode === 'edit' ? `<div class="as-panel as-grid">
             <label><span class="field-label">Name</span><input type="text" class="as-in se-topic" value="${esc(g.topic)}"></label>
             <label><span class="field-label">Date</span><input type="date" class="as-in se-date" value="${g.date}"></label>
@@ -32182,6 +32280,7 @@ function scWire(){
     async function act(b){
       const card = b.closest('.cd-sched'), g = groups.find(x => x.key === card.dataset.key), a = b.dataset.a;
       if(!g) return;
+      if(a === 'fb'){ const same = openKey === g.key && openMode === 'fb'; openKey = same ? null : g.key; openMode = same ? null : 'fb'; renderList(); return; }
       if(a === 'files' || a === 'edit'){
         const same = openKey === g.key && openMode === a;
         openKey = same ? null : g.key; openMode = same ? null : a; pendingPdf = null; renderList();
@@ -32638,6 +32737,142 @@ function scWire(){
   :root[data-theme="light"] .status-pending{ background:rgba(169,112,11,0.12); color:#8C5D06; }
   :root[data-theme="light"] .skill-course-filter-btn.active{ color:var(--signal); background:var(--accent-wash); }
 </style>
+
+<style>
+  /* ---------------- REQUIRED SESSION FEEDBACK (student) ---------------- */
+  .sf-overlay{ position:fixed; inset:0; z-index:900; background:rgba(5,8,20,.72); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; padding:16px; }
+  .sf-overlay.open{ display:flex; }
+  .sf-box{ width:min(480px, 100%); background:var(--panel); border:1px solid var(--line); border-radius:22px; padding:24px 22px 20px; box-shadow:0 30px 80px rgba(0,0,0,.45); max-height:92vh; overflow-y:auto; }
+  .sf-k{ font-size:0.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--signal); font-weight:700; }
+  .sf-box h3{ margin:6px 0 4px; font-size:1.25rem; }
+  .sf-when{ color:var(--muted); font-size:0.86rem; margin-bottom:18px; }
+  .sf-stars{ display:flex; justify-content:center; gap:6px; margin:6px 0 4px; }
+  .sf-star{ background:none; border:none; cursor:pointer; font-size:2.6rem; line-height:1; color:var(--line-strong, #555); padding:2px; transition:transform .12s, color .12s; }
+  .sf-star:hover{ transform:scale(1.12); }
+  .sf-star.on{ color:#f5a524; }
+  .sf-star:focus-visible{ outline:2px solid var(--signal); border-radius:8px; }
+  .sf-label{ text-align:center; font-weight:600; min-height:1.4em; margin-bottom:14px; }
+  .sf-box textarea{ width:100%; box-sizing:border-box; min-height:96px; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--ink); color:var(--text); font:inherit; font-size:0.92rem; resize:vertical; }
+  .sf-hint{ font-size:0.8rem; color:var(--muted); margin:6px 0 14px; min-height:1.2em; }
+  .sf-hint.err{ color:var(--ember); }
+  .sf-box .btn{ width:100%; }
+  .sf-left{ text-align:center; font-size:0.78rem; color:var(--muted); margin-top:10px; }
+</style>
+
+<div class="sf-overlay" id="sfOverlay" role="dialog" aria-modal="true" aria-labelledby="sfTitle">
+  <div class="sf-box">
+    <div class="sf-k">How was your session?</div>
+    <h3 id="sfTitle">Session</h3>
+    <div class="sf-when" id="sfWhen"></div>
+    <div class="sf-stars" id="sfStars" role="radiogroup" aria-label="Rating out of 5"></div>
+    <div class="sf-label" id="sfLabel">Tap the stars to rate it</div>
+    <textarea id="sfComment" maxlength="600" placeholder="Write a comment — what was good, what was hard, what should change?"></textarea>
+    <div class="sf-hint" id="sfHint">Your feedback is required before you continue. Mr. Mohamed Ibrahim reads every comment.</div>
+    <button type="button" class="btn btn-primary" id="sfSend" disabled>Send feedback</button>
+    <div class="sf-left" id="sfLeft"></div>
+  </div>
+</div>
+
+<script>
+  /* =====================================================================
+     REQUIRED SESSION FEEDBACK
+     When a session the student was in has finished (1.5 hours after its
+     start time), a window asks them to rate it 1–5 stars and write a
+     comment. It can't be closed until they send it, and it comes back on
+     every visit until done. Saved on that student's session record as
+     feedback {rating, comment, at}; the admin sees it in 📅 Session
+     schedule. Students marked absent or excused aren't asked, and only
+     sessions from the day this started are included.
+     ===================================================================== */
+  (function(){
+    const START_FROM = '2026-12-13';
+    const AFTER_MIN = 90;
+    const LABELS = ['', 'Poor', 'Not great', 'OK', 'Good', 'Excellent'];
+    const $ = id => document.getElementById(id);
+    let queue = [], cur = null, rating = 0, busy = false;
+
+    const startOf = s => new Date(`${s.date}T${/^\d{1,2}:\d{2}/.test(s.time || '') ? s.time.slice(0, 5).padStart(5, '0') : '12:00'}:00`);
+    function pending(rows){
+      const now = Date.now();
+      return rows.filter(s => s && s.date && s.date >= START_FROM && !(s.feedback && s.feedback.rating)
+        && !(s.coordAttendance && ['absent', 'excused'].includes(s.coordAttendance.status))
+        && startOf(s).getTime() + AFTER_MIN * 60000 <= now)
+        .sort((a, b) => startOf(a) - startOf(b));
+    }
+    function stars(){
+      $('sfStars').innerHTML = [1, 2, 3, 4, 5].map(k => `<button type="button" class="sf-star${k <= rating ? ' on' : ''}" data-k="${k}" role="radio" aria-checked="${k === rating}" aria-label="${k} star${k === 1 ? '' : 's'} — ${LABELS[k]}">★</button>`).join('');
+      $('sfLabel').textContent = rating ? `${rating} / 5 — ${LABELS[rating]}` : 'Tap the stars to rate it';
+      check();
+    }
+    function check(){
+      const c = $('sfComment').value.trim();
+      $('sfSend').disabled = busy || !rating || c.length < 5;
+    }
+    function show(){
+      cur = queue[0];
+      if(!cur){ $('sfOverlay').classList.remove('open'); document.body.style.overflow = ''; return; }
+      rating = 0; $('sfComment').value = ''; busy = false;
+      $('sfTitle').textContent = cur.topic || 'Session';
+      const d = startOf(cur);
+      $('sfWhen').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + (cur.time ? ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+      $('sfHint').className = 'sf-hint'; $('sfHint').textContent = 'Your feedback is required before you continue. Mr. Mohamed Ibrahim reads every comment.';
+      $('sfLeft').textContent = queue.length > 1 ? `${queue.length - 1} more session${queue.length === 2 ? '' : 's'} to rate after this one` : '';
+      stars();
+      $('sfOverlay').classList.add('open'); document.body.style.overflow = 'hidden';
+    }
+
+    async function checkFeedback(){
+      if(!currentStudent || busy) return;
+      try{
+        invalidateDbCache('sessions');
+        const rows = await fetchMySessions();
+        queue = pending(rows);
+        if(queue.length && (!cur || !$('sfOverlay').classList.contains('open') || cur.id !== queue[0].id)) show();
+      }catch(e){}
+    }
+    window.checkSessionFeedback = checkFeedback;
+
+    $('sfStars').addEventListener('click', e => { const b = e.target.closest('.sf-star'); if(!b) return; rating = +b.dataset.k; stars(); });
+    $('sfStars').addEventListener('keydown', e => {
+      if(e.key === 'ArrowRight' || e.key === 'ArrowUp'){ rating = Math.min(5, rating + 1); stars(); $('sfStars').children[rating - 1].focus(); e.preventDefault(); }
+      if(e.key === 'ArrowLeft' || e.key === 'ArrowDown'){ rating = Math.max(1, rating - 1); stars(); $('sfStars').children[rating - 1].focus(); e.preventDefault(); }
+    });
+    $('sfComment').addEventListener('input', check);
+    // No closing it: Escape and clicks outside do nothing.
+    $('sfOverlay').addEventListener('keydown', e => { if(e.key === 'Escape') e.stopPropagation(); });
+
+    $('sfSend').addEventListener('click', async ()=>{
+      const comment = $('sfComment').value.trim();
+      if(!rating){ $('sfHint').className = 'sf-hint err'; $('sfHint').textContent = 'Pick a number of stars.'; return; }
+      if(comment.length < 5){ $('sfHint').className = 'sf-hint err'; $('sfHint').textContent = 'Write a short comment (at least a few words).'; return; }
+      busy = true; check(); $('sfSend').textContent = 'Sending…';
+      try{
+        const fresh = await dbGet('sessions', cur.id);
+        const rec = fresh || cur;
+        const ok = await dbSet('sessions', cur.id, { ...rec, feedback: { rating, comment, at: new Date().toISOString() } });
+        if(!ok) throw new Error('save');
+        invalidateDbCache('sessions');
+        queue.shift();
+        $('sfSend').textContent = 'Send feedback'; busy = false;
+        if(queue.length) show();
+        else { $('sfOverlay').classList.remove('open'); document.body.style.overflow = ''; cur = null; }
+      }catch(e){
+        busy = false; $('sfSend').textContent = 'Send feedback'; check();
+        $('sfHint').className = 'sf-hint err'; $('sfHint').textContent = "Couldn't send — check your connection and try again.";
+      }
+    });
+
+    // Check when the dashboard loads, and every 5 minutes while it is open.
+    const origSessions = renderStudentSessions;
+    renderStudentSessions = async function(){
+      const r = await origSessions.apply(this, arguments);
+      checkFeedback();
+      return r;
+    };
+    setInterval(()=>{ if(currentStudent && document.visibilityState === 'visible') checkFeedback(); }, 5 * 60000);
+    document.addEventListener('visibilitychange', ()=>{ if(currentStudent && document.visibilityState === 'visible') checkFeedback(); });
+  })();
+</script>
 
 </body>
 </html>
