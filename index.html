@@ -32874,5 +32874,360 @@ function scWire(){
   })();
 </script>
 
+<style>
+  /* ================= EXAM / HOMEWORK PLAYER — redesign ================= */
+  #examModal .exam-progress{ height:6px; border-radius:99px; margin-bottom:14px; }
+  #examModal .q-nav-grid{ gap:6px; margin-bottom:16px; }
+  #examModal .q-nav-btn{ width:36px; height:36px; border-radius:10px; font-weight:600; }
+  #examModal .q-nav-btn.answered{ background:var(--success-soft, rgba(34,197,139,.12)); }
+  .ep-head{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .ep-qnum{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.02rem; color:var(--text); }
+  .ep-qnum small{ color:var(--muted); font-weight:600; font-size:0.86rem; }
+  .ep-topic{ font-size:0.74rem; font-weight:600; color:var(--signal); background:var(--accent-wash); border:1px solid var(--accent-edge, transparent); border-radius:999px; padding:3px 10px; }
+  .ep-head .flag-review-btn{ margin-left:auto; }
+  .ep-card{ background:var(--panel-2); border:1px solid var(--line); border-radius:18px; padding:20px 22px; margin-bottom:16px; }
+  .ep-card .exam-q-text{ font-size:1.22rem; line-height:1.6; margin:0; font-weight:600; }
+  .ep-card .exam-q-image{ margin:0 0 14px; cursor:zoom-in; background:#fff; }
+  .ep-card .exam-q-image.ep-zoom{ position:fixed; inset:4vh 4vw; width:92vw; height:92vh; max-height:none; z-index:999; object-fit:contain; cursor:zoom-out; box-shadow:0 0 0 100vmax rgba(0,0,0,.75); }
+  #examModal .exam-option{ display:flex; align-items:center; gap:14px; padding:14px 16px; border-radius:14px; border:1.5px solid var(--line); background:var(--panel); margin-bottom:10px; transition:border-color .15s, background .15s, transform .12s; }
+  #examModal .exam-option:hover{ border-color:var(--line-strong, rgba(var(--accent-rgb),.45)); transform:translateY(-1px); }
+  #examModal .exam-option input{ position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
+  #examModal .exam-option .option-content{ align-items:flex-start; text-align:left; flex:1; min-width:0; }
+  #examModal .exam-option span{ text-align:left; }
+  #examModal .exam-option .option-content > span{ font-size:1.02rem; overflow-wrap:anywhere; }
+  .ep-ltr{ width:34px; height:34px; flex-shrink:0; border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:0.95rem; color:var(--muted); border:1.5px solid var(--line-strong, var(--line)); background:var(--panel-2); transition:all .15s; }
+  #examModal .exam-option.selected{ border-color:var(--signal); background:var(--accent-wash); box-shadow:0 0 0 3px rgba(var(--accent-rgb),.12); }
+  #examModal .exam-option.selected .ep-ltr{ background:var(--signal); border-color:var(--signal); color:#fff; }
+  .ep-askbar{ display:flex; justify-content:center; margin:4px 0 14px; }
+  .ep-askbtn{ background:none; border:1px dashed var(--line-strong, var(--line)); color:var(--muted); border-radius:999px; padding:8px 16px; font:inherit; font-size:0.86rem; cursor:pointer; }
+  .ep-askbtn:hover{ color:var(--text); border-color:var(--signal); }
+  #examModal .ask-box.ep-collapsed{ display:none; }
+  #examModal .ask-box{ margin:0 0 14px; }
+  #examModal .ask-row{ flex-direction:row-reverse; }
+  #examModal .ask-row .btn-blue{ width:auto; flex-shrink:0; padding:10px 18px; }
+  #examModal .exam-nav{ margin-top:8px; }
+  #examModal .exam-nav .btn{ min-height:50px; font-size:1rem; border-radius:14px; }
+  .ep-keys{ text-align:center; font-size:0.74rem; color:var(--muted); margin-top:12px; }
+  .ep-keys kbd{ font-family:'IBM Plex Mono',monospace; font-size:0.7rem; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 5px; background:var(--panel-2); }
+  @media(max-width:640px){
+    #examModal .q-nav-grid{ flex-wrap:nowrap; overflow-x:auto; padding-bottom:6px; scrollbar-width:none; }
+    #examModal .q-nav-grid::-webkit-scrollbar{ display:none; }
+    .ep-card{ padding:16px; border-radius:16px; }
+    .ep-card .exam-q-text{ font-size:1.12rem; }
+    #examModal .exam-option{ padding:12px 13px; }
+    #examModal .exam-nav{ position:sticky; bottom:0; z-index:6; flex-direction:row !important; gap:10px; padding:10px 0 calc(10px + env(safe-area-inset-bottom)); background:linear-gradient(to top, var(--panel) 70%, transparent); }
+    #examModal .exam-nav #examPrevBtn{ flex:0 0 32%; }
+    #examModal .exam-nav #examNextBtn{ flex:1; }
+    .ep-keys{ display:none; }
+  }
+
+  /* ================= RESULTS — additions ================= */
+  .ep-hero{ display:grid; grid-template-columns:auto 1fr; gap:22px; align-items:center; text-align:left; background:var(--panel-2); border:1px solid var(--line); border-radius:20px; padding:20px 24px; margin-bottom:18px; }
+  .ep-hero-l{ display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .ep-hero-l .score-ring-wrap{ margin:0; }
+  .ep-hero-l .score-sticker{ font-size:1.8rem; margin:0; }
+  .ep-hero-r > *{ margin-left:0 !important; margin-right:0 !important; }
+  .ep-hero-r .result-feedback{ text-align:left; margin:0 0 10px; padding:12px 14px; }
+  .ep-hero-r p{ margin:0 0 8px !important; text-align:left; }
+  .ep-hero-r .est-score-badge{ display:inline-flex; margin:0 0 8px; }
+  .ep-time{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin:0 0 14px; }
+  .ep-time div{ background:var(--panel-2); border:1px solid var(--line); border-radius:14px; padding:10px 12px; text-align:left; }
+  .ep-time span{ display:block; font-size:0.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; font-weight:600; }
+  .ep-time b{ font-family:'Space Grotesk',sans-serif; font-size:1.15rem; }
+  .ep-dtime{ font-size:0.8rem; color:var(--muted); margin:-4px 0 10px; text-align:left; }
+  .ep-dtime.slow{ color:var(--amber, #c98a00); }
+  .ep-next{ background:var(--panel-2); border:1px solid var(--line); border-radius:18px; padding:16px 18px; margin:0 0 16px; text-align:left; }
+  .ep-next h4{ margin:0 0 10px; font-size:0.98rem; }
+  .ep-next-row{ display:flex; gap:10px; flex-wrap:wrap; }
+  .ep-next-row .btn{ width:auto; flex:1 1 200px; }
+  .ep-prac{ margin-top:14px; text-align:left; border-top:1px solid var(--line); padding-top:14px; }
+  .ep-prac .exam-option{ cursor:pointer; }
+  .ep-prac .exam-option.ok{ border-color:var(--success); background:var(--success-soft, rgba(34,197,139,.12)); }
+  .ep-prac .exam-option.no{ border-color:var(--ember); background:var(--ember-soft, rgba(255,107,74,.12)); }
+  .ep-prac .exam-option.ok .ep-ltr{ background:var(--success); border-color:var(--success); color:#fff; }
+  .ep-prac .exam-option.no .ep-ltr{ background:var(--ember); border-color:var(--ember); color:#fff; }
+  .ep-prac-msg{ font-weight:600; margin:8px 0; }
+  .ep-prac-expl{ font-size:0.9rem; color:var(--muted); background:var(--panel); border-radius:12px; padding:10px 12px; margin-bottom:10px; white-space:pre-wrap; }
+  @media(max-width:640px){
+    .ep-hero{ grid-template-columns:1fr; text-align:center; padding:18px 16px; gap:10px; }
+    .ep-hero-r .result-feedback, .ep-hero-r p{ text-align:center; }
+    .ep-time b{ font-size:1rem; }
+  }
+
+  /* ---- Check your answers page ---- */
+  .ep-ov{ position:fixed; inset:0; z-index:950; background:rgba(5,8,20,.7); display:flex; align-items:center; justify-content:center; padding:14px; }
+  .ep-sheet{ background:var(--panel); border:1px solid var(--line); border-radius:20px; width:min(640px,100%); max-height:90vh; overflow-y:auto; padding:20px 22px; position:relative; }
+  .ep-sheet h3{ margin:0 0 4px; font-size:1.1rem; padding-right:44px; }
+  .ep-sheet .sub{ padding-right:30px; }
+  .ep-sheet .sub{ color:var(--muted); font-size:0.82rem; margin-bottom:14px; }
+  .ep-close{ position:absolute; top:12px; right:12px; width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:var(--panel-2); color:var(--text); font-size:1.1rem; cursor:pointer; }
+  .ep-rv-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(56px,1fr)); gap:8px; margin:12px 0 16px; }
+  .ep-rv-q{ position:relative; height:52px; border-radius:12px; border:1.5px solid var(--line); background:var(--panel-2); color:var(--text); font:inherit; font-weight:700; font-size:1rem; cursor:pointer; }
+  .ep-rv-q.done{ border-color:var(--success); color:var(--success); background:var(--success-soft, rgba(34,197,139,.1)); }
+  .ep-rv-q.blank{ border-style:dashed; color:var(--muted); }
+  .ep-rv-q.flag::after{ content:'🚩'; position:absolute; top:-8px; right:-6px; font-size:0.85rem; }
+  .ep-rv-sum{ display:flex; gap:8px; flex-wrap:wrap; font-size:0.84rem; }
+  .ep-rv-sum span{ border:1px solid var(--line); border-radius:999px; padding:4px 10px; }
+  .ep-rv-actions{ display:flex; gap:10px; }
+  .ep-rv-actions .btn{ flex:1; min-height:48px; }
+</style>
+
+<script>
+  /* =====================================================================
+     EXAM / HOMEWORK PLAYER — cleaner question screen + richer results.
+     Works on top of the existing players (homework, exams, skills) by
+     reshaping each question screen as it is drawn, so their saving,
+     timing and marking logic stays exactly as it is.
+     - Question: clear header (Question 3 of 10 · topic · flag), question
+       in a card, A/B/C/D answer letters, tap-to-zoom pictures, "Ask"
+       box folded away until needed, Back/Next fixed at the bottom on
+       phones, keyboard shortcuts on computers (A–D, ← →, F).
+     - Before Submit: a "Check your answers" page — every question as
+       answered / blank / flagged, tap to go back, then Submit.
+     - Results: score summary card, time spent (total, per question,
+       slowest), time on each question in the review, "Practise my wrong
+       ones now" right on the page, and a next step for the weakest topic.
+     ===================================================================== */
+  (function(){
+    const player = document.getElementById('examPlayer');
+    const modal = document.getElementById('examModal');
+    if(!player || !modal) return;
+    const L = 'ABCDEFGH';
+    const fmt = ms => { const s = Math.max(0, Math.round(ms / 1000)); const m = Math.floor(s / 60); return m ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
+    let T = null;            // time tracking for the quiz on screen
+    let lastRows = null;     // the results rows of the quiz just marked
+
+    const origWire = wireResultBoard;
+    wireResultBoard = function(container, rows){ lastRows = rows; return origWire.apply(this, arguments); };
+
+    function currentIdx(){
+      const btns = [...player.querySelectorAll('.q-nav-btn')];
+      const i = btns.findIndex(b => b.classList.contains('current'));
+      return { i, total: btns.length };
+    }
+    function tick(){
+      if(!T || T.idx < 0) return;
+      const now = Date.now();
+      if(!document.hidden) T.times[T.idx] = (T.times[T.idx] || 0) + (now - T.ts);
+      T.ts = now;
+    }
+    document.addEventListener('visibilitychange', ()=>{ if(T) { if(document.hidden) tick(); else T.ts = Date.now(); } });
+
+    function enhanceQuestion(){
+      const opts = player.querySelector('#examOptions');
+      if(!opts || player.dataset.epDone === '1') return;
+      player.dataset.epDone = '1';
+      // time
+      const { i, total } = currentIdx();
+      if(!T || T.total !== total || T.ended){ T = { total, times: new Array(total).fill(0), idx: -1, ts: Date.now(), ended: false }; }
+      tick(); T.idx = i; T.ts = Date.now();
+
+      // header: "Question 3 of 10 · Functions · 🚩"
+      const count = player.querySelector('.exam-q-count');
+      const flag = player.querySelector('#flagReviewBtn');
+      if(count && count.parentElement){
+        const raw = count.textContent.trim();
+        const m = raw.match(/^(QUESTION|PLAY)\s+(\d+)\s+OF\s+(\d+)(?:\s*·\s*(.+))?$/i);
+        if(m){
+          const head = document.createElement('div'); head.className = 'ep-head';
+          head.innerHTML = `<span class="ep-qnum">${m[1].toUpperCase() === 'PLAY' ? 'Play' : 'Question'} ${m[2]} <small>of ${m[3]}</small></span>${m[4] ? `<span class="ep-topic">${esc(m[4].toLowerCase().replace(/(^|\s)\S/g, s => s.toUpperCase()))}</span>` : ''}`;
+          if(flag) head.appendChild(flag);
+          count.parentElement.replaceWith(head);
+        }
+      }
+      // question card
+      const qText = player.querySelector('.exam-q-text'), qImg = player.querySelector('.exam-q-image');
+      const anchor = qImg || qText;
+      if(anchor){
+        const card = document.createElement('div'); card.className = 'ep-card';
+        anchor.before(card);
+        if(qImg) card.appendChild(qImg);
+        if(qText) card.appendChild(qText);
+        if(qImg) qImg.addEventListener('click', ()=> qImg.classList.toggle('ep-zoom'));
+      }
+      // answer letters
+      opts.querySelectorAll('.exam-option').forEach((row, k) => {
+        if(row.querySelector('.ep-ltr')) return;
+        const s = document.createElement('span'); s.className = 'ep-ltr'; s.textContent = L[k] || k + 1;
+        row.insertBefore(s, row.querySelector('.option-content'));
+      });
+      // fold the Ask box away
+      const ask = player.querySelector('.ask-box');
+      if(ask){
+        ask.classList.add('ep-collapsed');
+        const bar = document.createElement('div'); bar.className = 'ep-askbar';
+        bar.innerHTML = '<button type="button" class="ep-askbtn">💬 Ask Mr. Mohamed about this question</button>';
+        ask.before(bar);
+        bar.querySelector('button').addEventListener('click', ()=>{ ask.classList.remove('ep-collapsed'); bar.remove(); const inp = ask.querySelector('input'); if(inp) inp.focus(); });
+      }
+      const nav = player.querySelector('.exam-nav');
+      if(nav && !player.querySelector('.ep-keys')){
+        const k = document.createElement('div'); k.className = 'ep-keys';
+        k.innerHTML = 'Shortcuts: <kbd>A</kbd>–<kbd>D</kbd> choose · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>F</kbd> flag';
+        nav.after(k);
+      }
+      // keep the current number visible in the scrolling row on phones
+      const cur = player.querySelector('.q-nav-btn.current');
+      if(cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+
+
+    // ---------- Check your answers page ----------
+    function overlay(html){
+      const ov = document.createElement('div'); ov.className = 'ep-ov'; ov.innerHTML = `<div class="ep-sheet" role="dialog" aria-modal="true">${html}<button type="button" class="ep-close" aria-label="Close">✕</button></div>`;
+      document.body.appendChild(ov);
+      const close = ()=> ov.remove();
+      ov.addEventListener('click', e => { if(e.target === ov || e.target.closest('.ep-close')) close(); });
+      return { ov, close };
+    }
+    // Review page before Submit: every question, answered / blank / flagged.
+    let reviewOk = false;
+    player.addEventListener('click', e => {
+      const btn = e.target.closest('#examNextBtn');
+      if(!btn || !/submit/i.test(btn.textContent) || reviewOk) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const btns = [...player.querySelectorAll('.q-nav-btn')];
+      const done = btns.filter(b => b.classList.contains('answered')).length, flags = btns.filter(b => b.classList.contains('flagged')).length;
+      const { ov, close } = overlay(`<h3>Check your answers</h3><div class="sub">Tap a number to go back to it. Nothing is sent until you press Submit.</div>
+        ${btns.length - done ? `<div class="sub" style="color:var(--ember)">Blank questions count as wrong if you submit now.</div>` : ""}<div class="ep-rv-sum"><span>✓ ${done} answered</span><span>– ${btns.length - done} blank</span><span>🚩 ${flags} flagged</span></div>
+        <div class="ep-rv-grid">${btns.map((b, k) => `<button type="button" class="ep-rv-q ${b.classList.contains('answered') ? 'done' : 'blank'}${b.classList.contains('flagged') ? ' flag' : ''}" data-k="${k}">${k + 1}</button>`).join('')}</div>
+        <div class="ep-rv-actions"><button type="button" class="btn btn-ghost" data-a="back">Keep working</button><button type="button" class="btn btn-primary" data-a="submit">Submit ${btns.length - done ? `(${btns.length - done} blank)` : ''}</button></div>`);
+      ov.addEventListener('click', ev => {
+        const q = ev.target.closest('[data-k]'); const a = ev.target.closest('[data-a]');
+        if(q){ close(); const nb = player.querySelectorAll('.q-nav-btn')[+q.dataset.k]; if(nb) nb.click(); }
+        else if(a && a.dataset.a === 'back') close();
+        else if(a && a.dataset.a === 'submit'){ close(); reviewOk = true; const nb = player.querySelector('#examNextBtn'); if(nb){ player._shownAt = 0; nb.click(); setTimeout(()=>{ const bs = document.querySelector('.blank-check .blank-submit'); if(bs) bs.click(); }, 0); } setTimeout(()=>{ reviewOk = false; }, 1500); }
+      });
+    }, true);
+
+    function enhanceResults(){
+      const score = player.querySelector('.exam-score');
+      if(!score || player.dataset.epRes === '1') return;
+      const rb = score.querySelector('.rb');
+      if(!rb) return;
+      player.dataset.epRes = '1';
+      tick();
+      const times = T && !T.ended ? T.times.slice() : null;
+      if(T){ T.ended = true; T.idx = -1; }
+      const rows = lastRows || [];
+
+      // summary card: sticker + ring on the left, words on the right
+      const ring = score.querySelector('.score-ring-wrap');
+      if(ring){
+        const hero = document.createElement('div'); hero.className = 'ep-hero';
+        const l = document.createElement('div'); l.className = 'ep-hero-l';
+        const r = document.createElement('div'); r.className = 'ep-hero-r';
+        hero.append(l, r);
+        const sticker = score.querySelector('.score-sticker'), label = score.querySelector('.score-sticker-label');
+        const fb = score.querySelector('.result-feedback');
+        const ps = [...score.children].filter(el => el.tagName === 'P' && el.compareDocumentPosition(rb) & Node.DOCUMENT_POSITION_FOLLOWING && !/Saved to your account/.test(el.textContent));
+        const est = score.querySelector('.est-score-badge');
+        (sticker || ring).before(hero);
+        l.appendChild(ring); if(sticker) l.appendChild(sticker); if(label) l.appendChild(label);
+        if(fb) r.appendChild(fb);
+        ps.forEach(p => r.appendChild(p));
+        if(est) r.appendChild(est);
+      }
+
+      // time spent
+      if(times && times.length === rows.length && times.some(t => t > 0)){
+        const totalMs = times.reduce((a, b) => a + b, 0);
+        const answered = times.filter(t => t > 0).length || 1;
+        let slow = 0; times.forEach((t, k) => { if(t > times[slow]) slow = k; });
+        const box = document.createElement('div'); box.className = 'ep-time';
+        box.innerHTML = `<div><span>⏱ Total time</span><b>${fmt(totalMs)}</b></div><div><span>Per question</span><b>${fmt(totalMs / answered)}</b></div><div><span>Slowest</span><b>Q${slow + 1} · ${fmt(times[slow])}</b></div>`;
+        const tally = rb.querySelector('.rb-tally');
+        (tally || rb.firstChild).after(box);
+        rb.querySelectorAll('.rb-tile').forEach(t => { const k = +t.dataset.i; if(times[k]) t.title = `${t.getAttribute('aria-label')} · ${fmt(times[k])}`; });
+        const slot = rb.querySelector('.rb-detail-slot');
+        const avg = totalMs / answered;
+        if(slot) new MutationObserver(()=>{
+          const d = slot.querySelector('.rb-detail'); if(!d || d.querySelector('.ep-dtime')) return;
+          const qm = d.querySelector('.rb-detail-q'); const k = qm ? parseInt(qm.textContent.replace(/\D+/, ''), 10) - 1 : -1;
+          if(!(k >= 0) || !times[k]) return;
+          const el = document.createElement('div'); el.className = 'ep-dtime' + (times[k] > avg * 1.8 ? ' slow' : '');
+          el.textContent = `⏱ You spent ${fmt(times[k])} on this question${times[k] > avg * 1.8 ? ' — much longer than your usual ' + fmt(avg) : ''}.`;
+          d.querySelector('.rb-detail-top').after(el);
+        }).observe(slot, { childList: true });
+      }
+
+      // what next: practise wrong ones + weakest topic
+      const wrongIdx = rows.map((r, k) => ({ r, k })).filter(x => resultStatus(x.r) !== 'right');
+      if(rows.length){
+        const topics = {};
+        rows.forEach(r => { const t = (r.lesson || 'General').trim() || 'General'; topics[t] = topics[t] || { ok: 0, n: 0 }; topics[t].n++; if(resultStatus(r) === 'right') topics[t].ok++; });
+        const weak = Object.entries(topics).filter(([, v]) => v.ok < v.n).sort((a, b) => a[1].ok / a[1].n - b[1].ok / b[1].n)[0];
+        const next = document.createElement('div'); next.className = 'ep-next';
+        next.innerHTML = `<h4>${wrongIdx.length ? '🎯 What to do next' : '🏆 Perfect — what next?'}</h4><div class="ep-next-row">
+          ${wrongIdx.length ? `<button type="button" class="btn btn-primary ep-prac-go">🔁 Practise the ${wrongIdx.length} I missed now</button>` : ''}
+          ${weak && weak[0] !== 'General' ? `<button type="button" class="btn btn-ghost ep-skill-go">📚 Practise “${esc(weak[0])}” in Skills</button>` : ''}
+          ${!wrongIdx.length ? '<button type="button" class="btn btn-ghost ep-skill-go">📚 Try a harder skill</button>' : ''}
+        </div><div class="ep-prac" hidden></div>`;
+        rb.before(next);
+        const skillBtn = next.querySelector('.ep-skill-go');
+        if(skillBtn) skillBtn.addEventListener('click', ()=>{
+          const c = document.getElementById('examCloseBtn') || document.getElementById('closeExamModal'); if(c) c.click();
+          setTimeout(()=>{ const b = document.querySelector('.dash-tab-btn[data-dashtab="tabSkills"]'); if(b) b.click(); }, 250);
+        });
+        const go = next.querySelector('.ep-prac-go');
+        if(go) go.addEventListener('click', ()=>{ go.remove(); practice(next.querySelector('.ep-prac'), wrongIdx.map(x => x.r)); });
+      }
+    }
+
+    // Practise the wrong answers straight away — not marked, just instant feedback.
+    function practice(box, list){
+      box.hidden = false;
+      let k = 0, got = 0;
+      const draw = ()=>{
+        if(k >= list.length){
+          box.innerHTML = `<div class="ep-prac-msg">${got === list.length ? '🎉' : '👍'} You got ${got} of ${list.length} right this time.</div><div class="ep-keys" style="display:block;text-align:left">Practice only — your mark above doesn't change. They're still in your Mistake History.</div>`;
+          return;
+        }
+        const r = list[k];
+        box.innerHTML = `<div class="ep-head"><span class="ep-qnum">Practice ${k + 1} <small>of ${list.length}</small></span>${r.lesson ? `<span class="ep-topic">${esc(r.lesson)}</span>` : ''}</div>
+          <div class="ep-card">${r.image ? `<img class="exam-q-image" src="${r.image}" alt="Question image">` : ''}${r.text && r.text !== '(question with image)' ? `<div class="exam-q-text">${esc(r.text)}</div>` : ''}</div>
+          <div class="ep-prac-opts">${(r.options || []).map((t, j) => (t || (r.optionImages && r.optionImages[j])) ? `<div class="exam-option" data-j="${j}" role="button" tabindex="0"><span class="ep-ltr">${L[j]}</span><div class="option-content">${r.optionImages && r.optionImages[j] ? `<img src="${r.optionImages[j]}" alt="">` : ''}${t ? `<span>${esc(t)}</span>` : ''}</div></div>` : '').join('')}</div>
+          <div class="ep-prac-res"></div>`;
+        box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        let done = false;
+        box.querySelectorAll('.ep-prac-opts .exam-option').forEach(o => o.addEventListener('click', ()=>{
+          if(done) return; done = true;
+          const j = +o.dataset.j, ok = j === r.correctAnswer;
+          if(ok) got++;
+          o.classList.add(ok ? 'ok' : 'no');
+          if(!ok){ const c = box.querySelector(`.ep-prac-opts .exam-option[data-j="${r.correctAnswer}"]`); if(c) c.classList.add('ok'); }
+          const ex = r.explanationText || (Array.isArray(r.explanations) && r.explanations.map(e => e && e.text).filter(Boolean)[0]) || '';
+          box.querySelector('.ep-prac-res').innerHTML = `<div class="ep-prac-msg" style="color:${ok ? 'var(--success)' : 'var(--ember)'}">${ok ? '✓ Correct!' : `✗ Not quite — the answer is ${L[r.correctAnswer]}.`}</div>${ex ? `<div class="ep-prac-expl">💡 ${esc(ex)}</div>` : ''}<button type="button" class="btn btn-primary" style="width:100%">${k === list.length - 1 ? 'Finish' : 'Next →'}</button>`;
+          box.querySelector('.ep-prac-res .btn').addEventListener('click', ()=>{ k++; draw(); });
+        }));
+      };
+      draw();
+    }
+
+    new MutationObserver(()=>{
+      if(!player.querySelector('#examOptions')) delete player.dataset.epDone;
+      if(!player.querySelector('.exam-score .rb')) delete player.dataset.epRes;
+      // innerHTML was replaced → markers on the old screen are gone
+      if(player.querySelector('#examOptions') && !player.querySelector('.ep-ltr')) delete player.dataset.epDone;
+      enhanceQuestion(); enhanceResults();
+    }).observe(player, { childList: true });
+    new MutationObserver(()=>{ if(!modal.classList.contains('open')){ document.querySelectorAll('.ep-ov').forEach(x => x.remove()); if(T){ tick(); T.ended = true; T.idx = -1; } } }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+
+    // Keyboard: A–D / 1–4 choose, ← → move, F flag (computers)
+    document.addEventListener('keydown', e => {
+      if(!modal.classList.contains('open') || !player.querySelector('#examOptions')) return;
+      const tg = e.target; if(tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+      if(e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      const rows = [...player.querySelectorAll('#examOptions .exam-option')];
+      let n = 'abcdefgh'.indexOf(key); if(n < 0 && /^[1-8]$/.test(key)) n = +key - 1;
+      if(n >= 0 && key.length === 1 && rows[n]){ rows[n].click(); e.preventDefault(); return; }
+      if(key === 'arrowright'){ const b = player.querySelector('#examNextBtn'); if(b && !/submit/i.test(b.textContent)) { b.click(); e.preventDefault(); } }
+      else if(key === 'arrowleft'){ const b = player.querySelector('#examPrevBtn'); if(b && !b.disabled) { b.click(); e.preventDefault(); } }
+      else if(key === 'f'){ const b = player.querySelector('#flagReviewBtn'); if(b){ b.click(); e.preventDefault(); } }
+    });
+  })();
+</script>
+
 </body>
 </html>
