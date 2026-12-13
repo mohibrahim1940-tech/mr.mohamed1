@@ -12887,7 +12887,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   }
 
   async function fetchAllStudents(){
-    const students = await dbGetAll('students');
+    // Skip broken rows (no username) so one bad record can't freeze every list.
+    const students = (await dbGetAll('students')).filter(s => s && typeof s.username === 'string' && s.username.trim());
     students.sort((a,b)=> new Date(b.ts) - new Date(a.ts));
     return students;
   }
@@ -18094,8 +18095,13 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     if(upcoming.length > 0){
       const next = upcoming[0];
       const dateLabel = new Date(next.date + 'T00:00:00').toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' });
-      detailEl.textContent = `${dateLabel}${next.time ? ' at ' + next.time : ''}`;
-      topicEl.textContent = next.topic || '';
+      const dd = Math.round((new Date(next.date + 'T00:00:00') - new Date(todayStr + 'T00:00:00')) / 864e5);
+      const when = dd === 0 ? 'Today' : dd === 1 ? 'Tomorrow' : dateLabel;
+      let tm = next.time || '';
+      if(/^\d{1,2}:\d{2}/.test(tm)){ let [h, m] = tm.split(':').map(Number); tm = `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; }
+      detailEl.textContent = `${when}${tm ? ' at ' + tm : ''}${dd > 1 ? ` (in ${dd} days)` : ''}`;
+      topicEl.textContent = (next.topic || '') + (next.seriesTotal && !/session \d+/i.test(next.topic || '') ? ` · Session ${next.seriesNo} of ${next.seriesTotal}` : '');
+      document.getElementById('sessionReminder').classList.toggle('is-today', dd === 0);
       if(next.link){
         joinBtn.style.display = '';
         if(hasOpenAttendanceSegment(next)){
@@ -23813,7 +23819,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       getAssistantAccount(assistantUsername),
       fetchAllStudents()
     ]);
-    const assignedSet = new Set((account && account.assignedStudents || []).map(u => u.trim().toLowerCase()));
+    const assignedSet = new Set((account && account.assignedStudents || []).map(u => String(u || '').trim().toLowerCase()));
 
     if(students.length === 0){
       checkboxList.innerHTML = '<div class="admin-empty" style="padding:12px;">No approved students yet.</div>';
@@ -31843,6 +31849,366 @@ function scWire(){
         btn.disabled = false; count();
       }
     });
+  })();
+</script>
+
+<style>
+  /* ---------------- 📅 ADMIN SESSION SCHEDULE ---------------- */
+  .as-wrap{ margin-bottom:30px; }
+  .as-form{ display:grid; gap:14px; }
+  .as-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .as-grid label, .as-form > label{ display:block; min-width:0; }
+  .as-in{ width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--ink); color:var(--text); font:inherit; font-size:0.9rem; color-scheme:dark light; }
+  .as-stu-tools{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .as-stu-tools .btn{ width:auto; padding:6px 12px; font-size:0.78rem; }
+  .as-stu-tools input{ flex:1 1 160px; min-width:0; }
+  .as-stu-list{ max-height:190px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:4px; background:var(--panel-2); }
+  .as-stu{ display:flex; align-items:center; gap:8px; padding:6px 8px; font-size:0.86rem; cursor:pointer; border-radius:8px; }
+  .as-stu input{ width:17px; height:17px; accent-color:var(--signal); }
+  .as-stu .c{ margin-left:auto; font-size:0.74rem; color:var(--muted); }
+  .as-check{ display:flex; gap:8px; align-items:center; font-size:0.86rem; cursor:pointer; }
+  .as-check input{ width:17px; height:17px; accent-color:var(--signal); }
+  .as-preview{ font-size:0.86rem; color:var(--muted); background:var(--panel-2); border:1px dashed var(--line); border-radius:10px; padding:10px 12px; }
+  .as-preview b{ color:var(--text); }
+  .as-bar{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:22px 0 12px; }
+  .as-bar select{ max-width:240px; }
+  .as-files{ display:flex; gap:8px; flex-wrap:wrap; font-size:0.78rem; margin-top:4px; }
+  .as-files span{ border:1px solid var(--line); border-radius:999px; padding:2px 9px; }
+  .as-files .ok{ border-color:var(--success); color:var(--success); }
+  .as-files .miss{ border-color:var(--ember); color:var(--ember); }
+  .as-panel{ display:grid; gap:10px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+  .as-panel .cd-actions .btn{ width:auto; }
+  .as-series{ font-size:0.74rem; color:var(--muted); }
+  .as-more{ width:100%; margin-top:8px; }
+  .as-daytimes{ display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:8px; margin-top:10px; }
+  .as-daytimes label{ display:flex; align-items:center; gap:8px; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:6px 10px; font-size:0.86rem; font-weight:600; }
+  .as-daytimes label span{ min-width:34px; }
+  .as-daytimes input{ flex:1; min-width:0; padding:7px 9px; }
+  .session-reminder.is-today{ border-color:var(--signal); box-shadow:0 0 0 2px var(--accent-wash); }
+  @media (max-width:560px){ .as-grid{ grid-template-columns:1fr; } }
+</style>
+
+<template id="asTemplate">
+  <div class="as-wrap" id="asWrap">
+    <div class="hw-section-title">📅 Session schedule</div>
+    <div class="admin-note">Set the days of a class once — for example Saturday at 6 PM and Tuesday at 8 PM, from 1 January to 31 March. Each day can have its own time. Every student gets each session on their dashboard as a <b>Next session</b> reminder with the join link. After each session, add the PDF and the recording here once for the whole group, and the coordinators take attendance from their 🗂️ desk.</div>
+    <div class="exam-editor as-form" style="margin-top:0;">
+      <div>
+        <span class="field-label">1 · Students</span>
+        <div class="as-stu-tools">
+          <select id="asCourse" class="as-in" style="flex:1 1 200px;"><option value="">Pick a course…</option></select>
+          <input type="search" id="asStuSearch" class="as-in" placeholder="🔍 Find a student…" aria-label="Find a student">
+          <button type="button" class="btn btn-ghost" id="asStuAll">Select all shown</button>
+          <button type="button" class="btn btn-ghost" id="asStuNone">Clear</button>
+          <span class="as-series" id="asStuCount">0 selected</span>
+        </div>
+        <div class="as-stu-list" id="asStuList"></div>
+      </div>
+      <div>
+        <span class="field-label">2 · Days of the week</span>
+        <div class="cd-days" id="asDays" role="group" aria-label="Days of the week"></div>
+        <div class="as-daytimes" id="asDayTimes"></div>
+      </div>
+      <div class="as-grid">
+        <label><span class="field-label">From day</span><input type="date" id="asFrom" class="as-in"></label>
+        <label><span class="field-label">To day</span><input type="date" id="asTo" class="as-in"></label>
+        <label><span class="field-label">Session name</span><input type="text" id="asTopic" class="as-in" placeholder="e.g. EST Math — live class"></label>
+        <label style="grid-column:1/-1;"><span class="field-label">Join link (optional — Zoom, Meet…)</span><input type="url" id="asLink" class="as-in" placeholder="https://zoom.us/j/…"></label>
+      </div>
+      <label class="as-check"><input type="checkbox" id="asNumber" checked> Number them (Session 1, Session 2, …)</label>
+      <div class="as-preview" id="asPreview" aria-live="polite"></div>
+      <div class="editor-actions" style="align-items:center; gap:12px; flex-wrap:wrap;">
+        <button class="btn btn-primary" id="asSave" type="button">Add sessions</button>
+        <span class="cd-hint" id="asHint" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+
+    <div class="as-bar">
+      <button type="button" class="cd-chip active" data-asf="upcoming">Upcoming</button>
+      <button type="button" class="cd-chip" data-asf="files">📎 Needs PDF / recording</button>
+      <button type="button" class="cd-chip" data-asf="past">Past</button>
+      <select id="asListCourse" class="as-in"><option value="">All courses</option></select>
+      <button type="button" class="btn btn-ghost" id="asRefresh" style="width:auto;">Refresh</button>
+    </div>
+    <div class="cd-sched-list" id="asList"><div class="admin-empty">Loading…</div></div>
+  </div>
+</template>
+
+<script>
+  /* =====================================================================
+     📅 ADMIN SESSION SCHEDULE
+     The admin picks students, the days of the week, a time and a
+     from/to date range, and every session is created at once — one
+     record per student, the same as the rest of the Sessions tab, so the
+     dashboard "Next session" reminder, join tracking, recordings, PDFs
+     and the coordinators' attendance all keep working. After a session
+     the admin adds the PDF and recording once for the whole group.
+     ===================================================================== */
+  (function(){
+    const panel = document.getElementById('sessionsPanel');
+    const tpl = document.getElementById('asTemplate');
+    if(!panel || !tpl) return;
+    const note = panel.querySelector('.admin-note');
+    (note ? note.nextSibling : panel.firstChild).before(tpl.content.cloneNode(true));
+    const $ = id => document.getElementById(id);
+    const DAYS = [['6', 'Sat'], ['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri']];
+    const norm = v => String(v || '').trim().toLowerCase();
+    const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let dayTimes = {}, lastTime = '18:00';
+    let students = [], sel = new Set(), days = new Set(), filter = 'upcoming', openKey = null, openMode = null, showAll = false, groups = [];
+
+    function fmtTime(t){
+      if(!/^\d{1,2}:\d{2}/.test(t || '')) return t || '';
+      let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+      return `${h}:${String(m).padStart(2, '0')} ${ap}`;
+    }
+    const fmtDay = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+
+    // Many rows in one request — a 3-month class for 15 students is hundreds of records.
+    async function saveMany(rows){
+      for(let i = 0; i < rows.length; i += 200){
+        const { error } = await supabaseClient.from('sessions').upsert(rows.slice(i, i + 200).map(r => ({ id: r.id, data: r })));
+        if(error) throw error;
+      }
+      invalidateDbCache('sessions');
+    }
+    async function freshRows(ids){
+      const out = [];
+      for(let i = 0; i < ids.length; i += 100){
+        const { data, error } = await supabaseClient.from('sessions').select('id,data').in('id', ids.slice(i, i + 100));
+        if(error) throw error;
+        (data || []).forEach(r => out.push({ ...(r.data || {}), id: r.id }));
+      }
+      return out;
+    }
+
+    function dates(){
+      const f = $('asFrom').value, t = $('asTo').value;
+      if(!f || !t || !days.size || t < f) return [];
+      const out = [], d = new Date(f + 'T00:00:00'), end = new Date(t + 'T00:00:00');
+      while(d <= end && out.length < 400){ if(days.has(String(d.getDay()))) out.push(dayKey(d)); d.setDate(d.getDate() + 1); }
+      return out;
+    }
+    const timeFor = d => dayTimes[String(new Date(d + 'T00:00:00').getDay())] || '';
+    function preview(){
+      const ds = dates(), n = sel.size, el = $('asPreview');
+      $('asStuCount').textContent = `${n} selected`;
+      const f = $('asFrom').value, t = $('asTo').value;
+      el.innerHTML = !n ? 'Pick the students in this class.'
+        : !days.size ? 'Pick the days of the week.'
+        : (!f || !t) ? 'Pick the first and last day.'
+        : t < f ? '“To day” is before “From day”.'
+        : !ds.length ? 'None of the chosen weekdays fall between these dates.'
+        : `<b>${ds.length} session${ds.length === 1 ? '' : 's'}</b> for <b>${n} student${n === 1 ? '' : 's'}</b> (${DAYS.filter(([v]) => days.has(v)).map(([v, l]) => `${l} ${dayTimes[v] ? esc(fmtTime(dayTimes[v])) : '<span style="color:var(--ember)">no time</span>'}`).join(' · ')}): ${ds.slice(0, 5).map(d => esc(fmtDay(d) + (timeFor(d) ? ' ' + fmtTime(timeFor(d)) : ''))).join(', ')}${ds.length > 5 ? ` … ${esc(fmtDay(ds[ds.length - 1]))}` : ''}.`;
+      $('asSave').disabled = !(n && ds.length);
+      $('asSave').textContent = n && ds.length ? `Add ${ds.length} session${ds.length === 1 ? '' : 's'}` : 'Add sessions';
+    }
+    function renderStudents(){
+      const c = $('asCourse').value, q = norm($('asStuSearch').value);
+      const list = students.filter(s => (!c || s.course === c) && (!q || norm(s.username).includes(q)));
+      $('asStuList').innerHTML = list.map(s => `<label class="as-stu"><input type="checkbox" value="${esc(s.username)}"${sel.has(s.username) ? ' checked' : ''}><span>${esc(s.username)}</span><span class="c">${esc(s.course || '')}</span></label>`).join('') || '<div class="admin-empty" style="padding:10px;">No approved students here.</div>';
+      $('asStuList').querySelectorAll('input').forEach(cb => cb.addEventListener('change', ()=>{ cb.checked ? sel.add(cb.value) : sel.delete(cb.value); preview(); }));
+      preview();
+    }
+    function renderDays(){
+      $('asDays').innerHTML = DAYS.map(([v, l]) => `<button type="button" class="cd-day${days.has(v) ? ' on' : ''}" data-d="${v}" aria-pressed="${days.has(v)}">${l}</button>`).join('');
+      $('asDays').querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', ()=>{
+        const d = b.dataset.d;
+        if(days.has(d)) days.delete(d); else { days.add(d); if(!dayTimes[d]) dayTimes[d] = lastTime; }
+        renderDays(); preview();
+      }));
+      $('asDayTimes').innerHTML = DAYS.filter(([v]) => days.has(v)).map(([v, l]) => `<label><span>${l}</span><input type="time" class="as-in" data-dt="${v}" value="${esc(dayTimes[v] || '')}" aria-label="${l} time"></label>`).join('');
+      $('asDayTimes').querySelectorAll('[data-dt]').forEach(i => i.addEventListener('input', ()=>{ dayTimes[i.dataset.dt] = i.value; if(i.value) lastTime = i.value; preview(); }));
+    }
+
+    async function load(){
+      const [all, sessions] = await Promise.all([fetchStudentsForCurrentAdmin(), fetchAllSessions()]);
+      students = all.filter(s => s.status === 'approved').sort((a, b) => a.username.localeCompare(b.username));
+      const byUser = new Map(students.map(s => [norm(s.username), s]));
+      const courses = [...new Set(students.map(s => s.course).filter(Boolean))].sort();
+      const keepC = $('asCourse').value, keepL = $('asListCourse').value;
+      $('asCourse').innerHTML = '<option value="">All courses</option>' + courses.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      $('asListCourse').innerHTML = '<option value="">All courses</option>' + courses.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      if(courses.includes(keepC)) $('asCourse').value = keepC;
+      if(courses.includes(keepL)) $('asListCourse').value = keepL;
+      const scoped = currentAdminCourseFilter ? sessions.filter(s => byUser.has(norm(s.username))) : sessions;
+      const map = new Map();
+      scoped.forEach(x => {
+        if(x._index || !x.date || !x.username) return;
+        const k = `${x.date}|${x.time || ''}|${norm(x.topic)}`;
+        if(!map.has(k)) map.set(k, { key: k, date: x.date, time: x.time || '', topic: x.topic || '', link: x.link || '', rows: [], courses: new Set() });
+        const g = map.get(k); g.rows.push(x);
+        const st = byUser.get(norm(x.username)); if(st && st.course) g.courses.add(st.course);
+      });
+      const now = Date.now();
+      groups = [...map.values()].map(g => {
+        const t = /^\d{1,2}:\d{2}/.test(g.time) ? g.time.slice(0, 5).padStart(5, '0') : '00:00';
+        const start = new Date(`${g.date}T${t}:00`);
+        const marked = g.rows.filter(r => r.coordAttendance && r.coordAttendance.status);
+        const by = [...new Set(marked.map(r => r.coordAttendance.by).filter(Boolean))];
+        return { ...g, start, started: start.getTime() <= now, marked: marked.length, by,
+          pdf: g.rows.filter(r => r.pdfUrl).length, rec: g.rows.filter(r => r.recordingUrl).length,
+          series: g.rows.find(r => r.seriesNo) || null };
+      }).sort((a, b) => a.start - b.start);
+      renderStudents(); renderList();
+    }
+
+    function renderList(){
+      const c = $('asListCourse').value;
+      let list = groups.filter(g => !c || g.courses.has(c));
+      list = filter === 'upcoming' ? list.filter(g => !g.started)
+        : filter === 'files' ? list.filter(g => g.started && (g.pdf < g.rows.length || g.rec < g.rows.length)).reverse()
+        : list.filter(g => g.started).reverse();
+      const shown = showAll ? list : list.slice(0, 20);
+      document.querySelectorAll('#asWrap [data-asf]').forEach(b => b.classList.toggle('active', b.dataset.asf === filter));
+      $('asList').innerHTML = shown.map(g => {
+        const n = g.rows.length, d = new Date(g.date + 'T00:00:00');
+        const att = !g.started ? `<span class="cd-sched-state up">Coming up</span>`
+          : g.marked === n ? `<span class="cd-sched-state ok">✓ Attendance done${g.by.length ? ' by ' + esc(g.by.join(', ')) : ''}</span>`
+          : `<span class="cd-sched-state due">✋ Attendance: ${g.marked} of ${n} marked${g.by.length ? ' (' + esc(g.by.join(', ')) + ')' : ''}</span>`;
+        const files = g.started ? `<div class="as-files"><span class="${g.pdf === n ? 'ok' : 'miss'}">📄 PDF ${g.pdf === n ? '✓' : g.pdf ? `${g.pdf}/${n}` : 'missing'}</span><span class="${g.rec === n ? 'ok' : 'miss'}">🎬 Recording ${g.rec === n ? '✓' : g.rec ? `${g.rec}/${n}` : 'missing'}</span></div>` : '';
+        const open = openKey === g.key;
+        const r0 = g.rows[0] || {};
+        return `<section class="cd-card cd-sched" data-key="${esc(g.key)}">
+          <div class="cd-sched-head">
+            <div class="cd-sched-date"><span class="d">${d.getDate()}</span><span class="m">${esc(d.toLocaleDateString(undefined, { month: 'short' }))}</span><span class="w">${esc(d.toLocaleDateString(undefined, { weekday: 'short' }))}</span></div>
+            <div class="cd-sched-main">
+              <div class="cd-sched-topic">${esc(g.topic || 'Session')}</div>
+              <div class="cd-muted">${g.time ? '🕒 ' + esc(fmtTime(g.time)) + ' · ' : ''}${n} student${n === 1 ? '' : 's'}${g.courses.size ? ' · ' + esc([...g.courses].join(', ')) : ''}${g.link ? ` · <a href="${esc(g.link)}" target="_blank" rel="noopener">join link</a>` : ''}</div>
+              ${g.series && g.series.seriesTotal ? `<div class="as-series">Session ${g.series.seriesNo} of ${g.series.seriesTotal}</div>` : ''}
+              ${att}${files}
+            </div>
+          </div>
+          <div class="cd-sched-names">${g.rows.map(r => `<span class="cd-name-chip${r.coordAttendance && r.coordAttendance.status ? ' s-' + esc(r.coordAttendance.status) : ''}" title="${esc(r.coordAttendance && r.coordAttendance.status || 'not marked')}">${esc(r.username)}</span>`).join('')}</div>
+          <div class="cd-actions">
+            <button type="button" class="cd-act${g.started && (g.pdf < n || g.rec < n) ? ' cd-act-strong' : ''}" data-a="files">📎 PDF &amp; recording</button>
+            <button type="button" class="cd-act" data-a="edit">✏️ Edit</button>
+            <button type="button" class="cd-act" data-a="del">🗑 Delete</button>
+          </div>
+          ${open && openMode === 'files' ? `<div class="as-panel">
+            <label><span class="field-label">Session PDF${r0.pdfUrl ? ' — one is already added; pick a file to replace it' : ''}</span><input type="file" accept="application/pdf,.pdf" class="as-in as-pdf"></label>
+            <span class="cd-hint as-pdf-st">${r0.pdfUrl ? `<a href="${esc(r0.pdfUrl)}" target="_blank" rel="noopener">Open the current PDF</a>` : ''}</span>
+            <label><span class="field-label">Recording link (YouTube — one per line for parts)</span><textarea class="as-in as-rec" rows="2" placeholder="https://youtu.be/…">${esc(r0.recordingUrl || '')}</textarea></label>
+            <label><span class="field-label">Views allowed per student (blank = unlimited)</span><input type="number" min="1" class="as-in as-lim" value="${r0.recordingViewLimit || ''}"></label>
+            <div class="cd-actions"><button type="button" class="btn btn-primary cd-small" data-a="savefiles">Save for all ${n}</button><button type="button" class="btn btn-ghost cd-small" data-a="close">Cancel</button><span class="cd-hint as-msg"></span></div>
+          </div>` : ''}
+          ${open && openMode === 'edit' ? `<div class="as-panel as-grid">
+            <label><span class="field-label">Name</span><input type="text" class="as-in se-topic" value="${esc(g.topic)}"></label>
+            <label><span class="field-label">Date</span><input type="date" class="as-in se-date" value="${g.date}"></label>
+            <label><span class="field-label">Time</span><input type="time" class="as-in se-time" value="${esc(g.time)}"></label>
+            <label><span class="field-label">Join link</span><input type="url" class="as-in se-link" value="${esc(g.link)}"></label>
+            <div class="cd-actions" style="grid-column:1/-1;"><button type="button" class="btn btn-primary cd-small" data-a="saveedit">Save for all ${n}</button><button type="button" class="btn btn-ghost cd-small" data-a="close">Cancel</button></div>
+          </div>` : ''}
+        </section>`;
+      }).join('') + (list.length > shown.length ? `<button type="button" class="btn btn-ghost as-more" id="asMore">Show all ${list.length}</button>` : '')
+        || `<div class="admin-empty">${filter === 'upcoming' ? 'No upcoming sessions — add them above.' : filter === 'files' ? '🎉 Every past session has its PDF and recording.' : 'No past sessions yet.'}</div>`;
+      const more = $('asMore'); if(more) more.addEventListener('click', ()=>{ showAll = true; renderList(); });
+      $('asList').querySelectorAll('.cd-sched [data-a]').forEach(b => b.addEventListener('click', ()=> act(b)));
+    }
+
+    let pendingPdf = null;
+    async function act(b){
+      const card = b.closest('.cd-sched'), g = groups.find(x => x.key === card.dataset.key), a = b.dataset.a;
+      if(!g) return;
+      if(a === 'files' || a === 'edit'){
+        const same = openKey === g.key && openMode === a;
+        openKey = same ? null : g.key; openMode = same ? null : a; pendingPdf = null; renderList();
+        const pdf = document.querySelector(`#asList .cd-sched[data-key="${CSS.escape(g.key)}"] .as-pdf`);
+        if(pdf) pdf.addEventListener('change', async ()=>{
+          const f = pdf.files[0], st = pdf.closest('.as-panel').querySelector('.as-pdf-st');
+          if(!f) return;
+          if(f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')){ alert('Pick a .pdf file.'); pdf.value = ''; return; }
+          st.textContent = 'Uploading…';
+          try{ pendingPdf = await uploadMistakeAnswerFile(f, 'pdf', 'application/pdf'); st.textContent = 'Uploaded ✓ — press Save.'; }
+          catch(e){ pendingPdf = null; pdf.value = ''; st.textContent = ''; alert(e.message || 'Could not upload that PDF — try again.'); }
+        });
+        return;
+      }
+      if(a === 'close'){ openKey = null; openMode = null; renderList(); return; }
+      const ids = g.rows.map(r => r.id);
+      if(a === 'savefiles' || a === 'saveedit'){
+        let patch;
+        if(a === 'savefiles'){
+          const rec = card.querySelector('.as-rec').value.trim(), lim = card.querySelector('.as-lim').value.trim();
+          if(card.querySelector('.as-pdf-st').textContent.startsWith('Uploading')){ alert('Wait for the PDF to finish uploading.'); return; }
+          patch = { recordingUrl: rec || null, recordingViewLimit: lim ? parseInt(lim, 10) : null };
+          if(pendingPdf) patch.pdfUrl = pendingPdf;
+        } else {
+          const date = card.querySelector('.se-date').value;
+          if(!date){ alert('Pick a date.'); return; }
+          patch = { topic: card.querySelector('.se-topic').value.trim(), date, time: card.querySelector('.se-time').value, link: card.querySelector('.se-link').value.trim() || null };
+        }
+        b.disabled = true; b.textContent = 'Saving…';
+        try{
+          const rows = await freshRows(ids);
+          await saveMany(rows.map(r => ({ ...r, ...patch })));
+          openKey = null; openMode = null; pendingPdf = null;
+          for(const r of g.rows){ try{ await refreshDashboardIfSignedInAs(r.username); }catch(e){} }
+          await load(); try{ await renderAdminSessions(); }catch(e){}
+        }catch(e){ b.disabled = false; b.textContent = `Save for all ${g.rows.length}`; alert('Could not save — check your connection and try again.'); }
+        return;
+      }
+      if(a === 'del'){
+        if(!confirm(`Delete “${g.topic || 'Session'}” on ${fmtDay(g.date)} for all ${g.rows.length} student${g.rows.length === 1 ? '' : 's'}?${g.marked ? `\n\n${g.marked} attendance mark${g.marked === 1 ? '' : 's'} will be deleted too.` : ''}`)) return;
+        b.disabled = true;
+        try{
+          for(let i = 0; i < ids.length; i += 100){ const { error } = await supabaseClient.from('sessions').delete().in('id', ids.slice(i, i + 100)); if(error) throw error; }
+          invalidateDbCache('sessions');
+          await load(); try{ await renderAdminSessions(); }catch(e){}
+        }catch(e){ b.disabled = false; alert('Could not delete — check your connection and try again.'); }
+      }
+    }
+
+    $('asSave').addEventListener('click', async ()=>{
+      const ds = dates(), users = [...sel], btn = $('asSave'), hint = $('asHint');
+      if(!users.length || !ds.length) return;
+      const base = $('asTopic').value.trim() || 'Session', numbered = $('asNumber').checked;
+      const link = $('asLink').value.trim() || null, seriesId = generateId('series'), now = new Date().toISOString();
+      if(ds.length * users.length > 150 && !confirm(`This adds ${ds.length} sessions for ${users.length} students (${ds.length * users.length} records). Continue?`)) return;
+      const rows = [];
+      ds.forEach((date, i) => users.forEach(username => rows.push({
+        id: generateId('sess'), username, date, time: timeFor(date), link,
+        topic: numbered ? `${base} — Session ${i + 1}` : base,
+        seriesId, seriesName: base, seriesNo: i + 1, seriesTotal: ds.length,
+        recordingUrl: null, recordingViewLimit: null, recordingViews: 0, pdfUrl: null, ts: now
+      })));
+      btn.disabled = true; btn.textContent = 'Saving…'; hint.className = 'cd-hint'; hint.textContent = '';
+      try{
+        await saveMany(rows);
+        hint.className = 'cd-hint good';
+        hint.textContent = `✓ ${ds.length} session${ds.length === 1 ? '' : 's'} added for ${users.length} student${users.length === 1 ? '' : 's'} (${fmtDay(ds[0])} → ${fmtDay(ds[ds.length - 1])}).`;
+        sel.clear(); filter = 'upcoming';
+        for(const u of users){ try{ await refreshDashboardIfSignedInAs(u); }catch(e){} }
+        await load(); try{ await renderAdminSessions(); }catch(e){}
+      }catch(e){
+        hint.textContent = 'Could not save — check your connection and try again.';
+      }
+      btn.disabled = false; preview();
+    });
+
+    $('asCourse').addEventListener('change', ()=>{
+      const c = $('asCourse').value;
+      if(c){ sel.clear(); students.filter(s => s.course === c).forEach(s => sel.add(s.username)); if(!$('asTopic').value.trim()) $('asTopic').value = c; }
+      renderStudents();
+    });
+    $('asStuSearch').addEventListener('input', renderStudents);
+    $('asStuAll').addEventListener('click', ()=>{
+      const c = $('asCourse').value, q = norm($('asStuSearch').value);
+      students.filter(s => (!c || s.course === c) && (!q || norm(s.username).includes(q))).forEach(s => sel.add(s.username)); renderStudents();
+    });
+    $('asStuNone').addEventListener('click', ()=>{ sel.clear(); renderStudents(); });
+    ['asFrom', 'asTo', 'asTopic'].forEach(id => $(id).addEventListener('input', preview));
+    $('asListCourse').addEventListener('change', ()=>{ showAll = false; renderList(); });
+    $('asRefresh').addEventListener('click', ()=>{ invalidateDbCache('sessions'); load(); });
+    document.querySelectorAll('#asWrap [data-asf]').forEach(b => b.addEventListener('click', ()=>{ filter = b.dataset.asf; showAll = false; openKey = null; renderList(); }));
+    const t = new Date(); $('asFrom').value = dayKey(t);
+    renderDays();
+
+    // Load whenever the Sessions tab is opened.
+    let loading = false;
+    const tryLoad = async ()=>{ if(loading || !panel.classList.contains('active')) return; loading = true; try{ await load(); }catch(e){ $('asList').innerHTML = '<div class="admin-empty">Could not load — press Refresh.</div>'; } loading = false; };
+    new MutationObserver(()=> tryLoad()).observe(panel, { attributes: true, attributeFilter: ['class', 'style'] });
+    window.asReloadSchedule = load;
   })();
 </script>
 
