@@ -32954,7 +32954,14 @@ function scWire(){
     .ep-time b{ font-size:1rem; }
   }
 
-  /* ---- Check your answers page ---- */
+  /* ---- Check your answers page + scratch pad ---- */
+  .ep-tool{ background:var(--panel-2); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:6px 12px; font:inherit; font-size:0.82rem; cursor:pointer; }
+  .ep-tool:hover, .ep-tool.on{ border-color:var(--signal); color:var(--signal); }
+  .ep-pad{ position:fixed; inset:0; z-index:940; display:flex; flex-direction:column; }
+  .ep-pad canvas{ flex:1; touch-action:none; cursor:crosshair; background:rgba(10,12,24,.25); }
+  .ep-padbar{ display:flex; gap:8px; justify-content:center; padding:10px 10px calc(10px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); flex-wrap:wrap; }
+  .ep-padbar .ep-tool{ padding:8px 14px; }
+  .ep-padhint{ position:absolute; top:12px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:0.8rem; color:var(--muted); pointer-events:none; white-space:nowrap; }
   .ep-ov{ position:fixed; inset:0; z-index:950; background:rgba(5,8,20,.7); display:flex; align-items:center; justify-content:center; padding:14px; }
   .ep-sheet{ background:var(--panel); border:1px solid var(--line); border-radius:20px; width:min(640px,100%); max-height:90vh; overflow-y:auto; padding:20px 22px; position:relative; }
   .ep-sheet h3{ margin:0 0 4px; font-size:1.1rem; padding-right:44px; }
@@ -33031,6 +33038,10 @@ function scWire(){
         if(m){
           const head = document.createElement('div'); head.className = 'ep-head';
           head.innerHTML = `<span class="ep-qnum">${m[1].toUpperCase() === 'PLAY' ? 'Play' : 'Question'} ${m[2]} <small>of ${m[3]}</small></span>${m[4] ? `<span class="ep-topic">${esc(m[4].toLowerCase().replace(/(^|\s)\S/g, s => s.toUpperCase()))}</span>` : ''}`;
+          const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'ep-tool ep-padbtn';
+          pb.textContent = '✏️ Scratch pad' + (pads[i] ? ' •' : '');
+          pb.addEventListener('click', showPad);
+          head.appendChild(pb);
           if(flag) head.appendChild(flag);
           count.parentElement.replaceWith(head);
         }
@@ -33079,6 +33090,40 @@ function scWire(){
       const close = ()=> ov.remove();
       ov.addEventListener('click', e => { if(e.target === ov || e.target.closest('.ep-close')) close(); });
       return { ov, close };
+    }
+    // ✏️ Scratch pad — write on top of the question; each question keeps its own notes.
+    const pads = {};
+    function showPad(){
+      const idx = T ? T.idx : 0;
+      const wrap = document.createElement('div'); wrap.className = 'ep-pad';
+      wrap.innerHTML = `<canvas></canvas><div class="ep-padhint">✏️ Write with your finger or mouse — the question is underneath</div>
+        <div class="ep-padbar"><button type="button" class="ep-tool on" data-m="pen">✏️ Pen</button><button type="button" class="ep-tool" data-m="erase">🧽 Eraser</button><button type="button" class="ep-tool" data-m="clear">🗑 Clear</button><button type="button" class="ep-tool" data-m="done" style="border-color:var(--signal);color:var(--signal)">✓ Done</button></div>`;
+      modal.appendChild(wrap);
+      const cv = wrap.querySelector('canvas'), ctx = cv.getContext('2d');
+      const r0 = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      cv.width = r0.width * dpr; cv.height = r0.height * dpr; ctx.scale(dpr, dpr); ctx.lineCap = ctx.lineJoin = 'round';
+      if(pads[idx]){ const im = new Image(); im.onload = ()=> ctx.drawImage(im, 0, 0, r0.width, r0.height); im.src = pads[idx]; }
+      let mode = 'pen', down = false, last = null, drawn = !!pads[idx];
+      const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      cv.addEventListener('pointerdown', e => { down = true; last = pos(e); cv.setPointerCapture(e.pointerId); const h = wrap.querySelector('.ep-padhint'); if(h) h.remove(); });
+      cv.addEventListener('pointermove', e => {
+        if(!down) return; const pt = pos(e);
+        ctx.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over';
+        ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = mode === 'erase' ? 26 : 3;
+        ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(pt[0], pt[1]); ctx.stroke(); last = pt; drawn = true;
+      });
+      ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, ()=>{ down = false; }));
+      wrap.querySelector('.ep-padbar').addEventListener('click', e => {
+        const b = e.target.closest('[data-m]'); if(!b) return;
+        if(b.dataset.m === 'clear'){ ctx.clearRect(0, 0, cv.width, cv.height); drawn = false; return; }
+        if(b.dataset.m === 'done'){
+          if(drawn) pads[idx] = cv.toDataURL(); else delete pads[idx];
+          wrap.remove();
+          const pb = player.querySelector('.ep-padbtn'); if(pb) pb.textContent = '✏️ Scratch pad' + (pads[idx] ? ' •' : '');
+          return;
+        }
+        mode = b.dataset.m; wrap.querySelectorAll('[data-m=pen],[data-m=erase]').forEach(x => x.classList.toggle('on', x === b));
+      });
     }
     // Review page before Submit: every question, answered / blank / flagged.
     let reviewOk = false;
@@ -33211,7 +33256,7 @@ function scWire(){
       if(player.querySelector('#examOptions') && !player.querySelector('.ep-ltr')) delete player.dataset.epDone;
       enhanceQuestion(); enhanceResults();
     }).observe(player, { childList: true });
-    new MutationObserver(()=>{ if(!modal.classList.contains('open')){ document.querySelectorAll('.ep-ov').forEach(x => x.remove()); if(T){ tick(); T.ended = true; T.idx = -1; } } }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+    new MutationObserver(()=>{ if(!modal.classList.contains('open')){ document.querySelectorAll('.ep-ov,.ep-pad').forEach(x => x.remove()); for(const k in pads) delete pads[k]; if(T){ tick(); T.ended = true; T.idx = -1; } } }).observe(modal, { attributes: true, attributeFilter: ['class'] });
 
     // Keyboard: A–D / 1–4 choose, ← → move, F flag (computers)
     document.addEventListener('keydown', e => {
