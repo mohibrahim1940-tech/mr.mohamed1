@@ -33689,5 +33689,300 @@ function scWire(){
   })();
 </script>
 
+<style>
+  /* ================= EXAMS · MISTAKES · ASSISTANT CHAT — redesign ================= */
+  .xx-sum{ display:grid; grid-template-columns:auto 1fr; gap:18px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:16px 20px; margin:4px 0 14px; }
+  .xx-ring{ --p:0; --c:var(--signal); width:76px; height:76px; border-radius:50%; background:conic-gradient(var(--c) calc(var(--p)*1%), var(--panel-2) 0); display:flex; align-items:center; justify-content:center; }
+  .xx-ring i{ width:60px; height:60px; border-radius:50%; background:var(--panel); display:flex; flex-direction:column; align-items:center; justify-content:center; font-style:normal; font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.05rem; line-height:1.1; }
+  .xx-ring i small{ font-size:0.58rem; color:var(--muted); font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+  .xx-sum h4{ margin:0 0 8px; font-size:1rem; }
+  .xx-chips{ display:flex; gap:8px; flex-wrap:wrap; }
+  .xx-chip{ font-size:0.8rem; font-weight:600; border-radius:999px; padding:4px 11px; border:1px solid var(--line); background:var(--panel-2); color:var(--text); cursor:pointer; font-family:inherit; }
+  .xx-chip.on{ border-color:var(--signal); color:var(--signal); background:var(--accent-wash); }
+  .xx-hide{ display:none !important; }
+  .xx-pill{ display:inline-block; font-size:0.72rem; font-weight:700; border-radius:999px; padding:2px 9px; color:var(--c); background:color-mix(in srgb, var(--c) 14%, transparent); white-space:nowrap; }
+  .xx-tag{ display:inline-block; font-size:0.72rem; font-weight:600; border-radius:999px; padding:2px 9px; color:var(--muted); background:var(--panel-2); border:1px solid var(--line); white-space:nowrap; }
+  @media(max-width:560px){
+    .xx-sum{ gap:12px; padding:14px; }
+    .xx-ring{ width:62px; height:62px; } .xx-ring i{ width:48px; height:48px; font-size:0.9rem; }
+    .xx-sum h4{ font-size:0.9rem; }
+    .xx-chip{ font-size:0.74rem; padding:3px 9px; }
+  }
+
+  /* ---- Exams ---- */
+  #examsGrid.ex-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:14px; }
+  #examsGrid.ex-grid .exam-card.ex-card{ display:flex; flex-direction:column; gap:12px; padding:16px; border-radius:18px; position:relative; overflow:hidden; border:1px solid var(--line); background:var(--panel); }
+  #examsGrid.ex-grid .exam-card.ex-card:hover{ border-color:var(--c); }
+  .ex-card::before{ content:''; position:absolute; left:0; right:0; top:0; height:4px; background:var(--c); }
+  .ex-card > :not(.ex-top):not(.ex-desc):not(.ex-stat):not(.ex-acts){ display:none !important; }
+  .ex-top{ display:flex; gap:12px; align-items:flex-start; }
+  .ex-ico{ width:46px; height:46px; flex-shrink:0; border-radius:13px; display:flex; align-items:center; justify-content:center; font-size:1.3rem; background:color-mix(in srgb, var(--c) 16%, transparent); }
+  .ex-name{ flex:1; min-width:0; }
+  .ex-name h3{ margin:0 0 6px !important; font-size:1.02rem !important; line-height:1.3; overflow-wrap:anywhere; }
+  .ex-meta{ display:flex; gap:6px; flex-wrap:wrap; }
+  .ex-desc{ font-size:0.85rem; color:var(--muted); margin:0; line-height:1.5; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .ex-stat{ display:flex; align-items:center; gap:12px; background:var(--panel-2); border-radius:12px; padding:10px 12px; }
+  .ex-stat .big{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.35rem; color:var(--c); }
+  .ex-stat .sm{ font-size:0.78rem; color:var(--muted); line-height:1.4; }
+  .ex-spark{ display:flex; align-items:flex-end; gap:3px; height:28px; margin-left:auto; }
+  .ex-spark span{ width:7px; border-radius:3px 3px 0 0; background:var(--c); opacity:.45; min-height:3px; }
+  .ex-spark span:last-child{ opacity:1; }
+  .ex-acts{ display:flex; gap:8px; flex-wrap:wrap; margin-top:auto; }
+  .ex-acts .start-exam-btn{ flex:1 1 100%; order:-1; min-height:46px; border-radius:12px !important; background:var(--c) !important; border-color:var(--c) !important; color:#fff !important; font-weight:700; margin:0 !important; }
+  .ex-acts > :not(.start-exam-btn){ flex:1 1 0 !important; width:auto !important; display:inline-flex !important; align-items:center; justify-content:center; padding:8px 6px !important; font-size:0.78rem !important; border-radius:10px !important; margin:0 !important; min-width:0; white-space:nowrap; text-decoration:none; }
+
+  /* ---- Mistake history ---- */
+  .mh-lessons{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .mh-lessons button{ font-size:0.74rem; border-radius:999px; padding:3px 10px; border:1px solid var(--line); background:none; color:var(--muted); cursor:pointer; font-family:inherit; }
+  .mh-lessons button:hover, .mh-lessons button.on{ color:#ff6b4a; border-color:#ff6b4a; }
+  #dailyMistakeSummary.mh-days{ background:none; border:none; max-height:none; overflow:visible; display:flex; flex-direction:column; gap:8px; }
+  #dailyMistakeSummary.mh-days > .hw-row{ background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+  .mh-more{ align-self:center; background:none; border:1px dashed var(--line); color:var(--muted); border-radius:999px; padding:7px 14px; font:inherit; font-size:0.82rem; cursor:pointer; }
+  #mistakeHistoryList.mh-list{ background:none; border:none; max-height:none; overflow:visible; display:flex; flex-direction:column; gap:10px; }
+  #mistakeHistoryList.mh-list > .mistake-history-row{ background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--c, var(--line)); border-radius:16px; padding:14px 16px; display:block; }
+  .mh-head{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  .mh-head .d{ margin-left:auto; font-size:0.76rem; color:var(--muted); }
+  #mistakeHistoryList.mh-list .mistake-history-main{ display:flex; gap:12px; align-items:flex-start; }
+  #mistakeHistoryList.mh-list .mistake-history-main .hw-date{ display:none; }
+  #mistakeHistoryList.mh-list .mistake-history-main .hw-title{ font-size:0.95rem; font-weight:600; line-height:1.45; }
+  .mh-ans{ display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 2px; font-size:0.8rem; }
+  .mh-ans span{ border-radius:8px; padding:3px 8px; }
+  .mh-ans .no{ background:rgba(255,107,74,.12); color:#ff6b4a; }
+  .mh-ans .ok{ background:rgba(34,197,139,.12); color:#22c58b; }
+  #mistakeHistoryList.mh-list .mistake-row-actions{ margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; }
+  #mistakeHistoryList.mh-list .mistake-row-actions > button{ border-radius:10px; padding:7px 12px; }
+  .mistake-filters.mh-f{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
+
+  /* ---- Assistant chat ---- */
+  .ac-tools{ display:flex; gap:10px; margin:0 0 12px; }
+  .ac-tools input{ flex:1; min-width:0; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; font-size:0.9rem; }
+  #assistantChatList .assistant-chat-thread.ac-card{ background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:14px 16px; display:flex; flex-direction:column; gap:10px; position:relative; }
+  #assistantChatList .assistant-chat-thread.ac-card.ac-new{ border-color:rgba(var(--accent-rgb),.6); box-shadow:0 0 0 3px rgba(var(--accent-rgb),.1); }
+  .ac-head{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .ac-head .d{ margin-left:auto; font-size:0.76rem; color:var(--muted); }
+  .ac-card .am-chat-bubble{ margin:0 !important; border-radius:16px; }
+  .ac-card .am-chat-bubble:first-of-type{ background:var(--panel-2); max-width:92%; }
+  .ac-card .answer-bubble{ max-width:92%; margin-left:auto !important; }
+  .ac-who{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .ac-av{ width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:700; color:#fff; background:linear-gradient(135deg, var(--grad-a), var(--grad-b)); flex-shrink:0; }
+  .ac-who b{ font-size:0.85rem; }
+  .ac-card .bubble-label{ text-transform:none !important; letter-spacing:0 !important; }
+  .ac-askbtn{ align-self:flex-start; background:none; border:1px dashed var(--line); color:var(--muted); border-radius:999px; padding:7px 14px; font:inherit; font-size:0.84rem; cursor:pointer; }
+  .ac-askbtn:hover{ color:var(--signal); border-color:var(--signal); }
+  .ac-card .ask-followup-tools.ac-fold, .ac-card .ask-followup-attachments.ac-fold{ display:none !important; }
+  @media(max-width:560px){
+    .ac-card .am-chat-bubble:first-of-type, .ac-card .answer-bubble{ max-width:100%; }
+    #examsGrid.ex-grid{ grid-template-columns:1fr; }
+  }
+</style>
+
+<script>
+  /* =====================================================================
+     EXAMS, MISTAKE HISTORY and ASSISTANT CHAT — clearer pages.
+     Each page keeps the items it already builds (and every button) and
+     re-arranges them: a summary with filters at the top, then cards with
+     a status colour, the key numbers and one main action.
+     ===================================================================== */
+  (function(){
+    const C = { green: '#22c58b', blue: '#3b9bff', red: '#ff6b4a', orange: '#f5a524', purple: '#8b6cff', grey: '#7c8597' };
+    const fmtDay = d => new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    const sumBox = (id, before, html) => {
+      let el = document.getElementById(id);
+      if(!el){ el = document.createElement('div'); el.id = id; before.before(el); }
+      el.innerHTML = html; return el;
+    };
+
+    /* ---------------- EXAMS ---------------- */
+    let exFilter = 'all';
+    async function exEnhance(){
+      const grid = document.getElementById('examsGrid');
+      if(!grid || !currentStudent) return;
+      const cards = [...grid.querySelectorAll(':scope > .exam-card')];
+      if(!cards.length) return;
+      const [exams, mine] = await Promise.all([fetchExamsIndex(), fetchMyAttempts()]);
+      const info = cards.map(card => {
+        const h = card.querySelector('h3');
+        const title = h ? (h.childNodes[0] && h.childNodes[0].textContent || h.textContent).trim() : '';
+        const ex = exams.find(e => (e.title || '').trim() === title) || {};
+        const list = attemptsFor(mine, 'exam', ex.id, ex.title || title);
+        const last = list.length ? list[list.length - 1] : null;
+        const best = list.length ? Math.max(...list.map(a => a.pct || 0)) : null;
+        if(card.querySelector('.retake-badge')) card.dataset.retake = card.querySelector('.retake-badge').classList.contains('overdue') ? 'overdue' : 'due';
+        const st = card.dataset.retake ? 'retake' : list.length ? 'taken' : 'new';
+        return { card, title, ex, list, last, best, st };
+      });
+      info.forEach(x => {
+        const { card, ex } = x;
+        const col = x.st === 'retake' ? C.orange : x.st === 'new' ? 'var(--signal)' : (x.best >= 80 ? C.green : x.best >= 60 ? C.blue : C.red);
+        card.classList.add('ex-card'); card.style.setProperty('--c', col); card.dataset.st = x.st; card.dataset.timed = ex.timeLimit ? '1' : '';
+        if(card.querySelector('.ex-top')) return;
+        const top = document.createElement('div'); top.className = 'ex-top';
+        top.innerHTML = `<div class="ex-ico">${ex.timeLimit ? '⏱' : '📝'}</div><div class="ex-name"><h3>${esc(x.title)}</h3><div class="ex-meta">
+          ${ex.timeLimit ? `<span class="xx-pill" style="--c:${C.orange}">⏱ ${ex.timeLimit} min · submits itself</span>` : '<span class="xx-tag">No time limit</span>'}
+          <span class="xx-tag">${ex.questionCount || '?'} questions</span>
+          ${x.st === 'retake' ? `<span class="xx-pill" style="--c:${C.orange}">↻ ${card.dataset.retake === 'overdue' ? 'Retake overdue' : 'Retake within 24 hours'}</span>` : ''}</div></div>`;
+        const desc = document.createElement('p'); desc.className = 'ex-desc'; desc.textContent = ex.description || '';
+        const stat = document.createElement('div'); stat.className = 'ex-stat';
+        stat.innerHTML = x.list.length
+          ? `<span class="big">${x.best}%</span><span class="sm">best score<br>${x.list.length} attempt${x.list.length === 1 ? '' : 's'} · last ${x.last.pct}%${x.last.ts ? ' · ' + fmtDay(x.last.ts) : ''}</span>${x.list.length > 1 ? `<span class="ex-spark">${x.list.slice(-6).map(a => `<span style="height:${Math.max(10, a.pct || 0)}%"></span>`).join('')}</span>` : ''}`
+          : `<span class="sm">Not taken yet — ${ex.timeLimit ? `set aside ${ex.timeLimit} minutes in a quiet place.` : 'take it whenever you\'re ready.'}</span>`;
+        const acts = document.createElement('div'); acts.className = 'ex-acts';
+        const start = card.querySelector('.start-exam-btn'); if(start){ start.textContent = x.st === 'retake' ? '↻ Retake now' : x.list.length ? '▶ Take it again' : '▶ Start exam'; acts.appendChild(start); }
+        const pdf = card.querySelector('a[href]'); if(pdf){ pdf.textContent = '📄 PDF'; acts.appendChild(pdf); }
+        const rec = card.querySelector('.lesson-rec-btn'); if(rec){ rec.textContent = '🎬 Lesson'; acts.appendChild(rec); }
+        const at = card.querySelector('.attempts-btn'); if(at){ at.textContent = `📊 Attempts (${x.list.length})`; acts.appendChild(at); }
+        card.prepend(top); top.after(desc); if(!ex.description) desc.style.display = 'none'; desc.after(stat); stat.after(acts);
+        card.querySelector('.ex-top h3').classList.add('ex-h');
+      });
+      grid.classList.add('ex-grid');
+      const taken = info.filter(x => x.list.length), best = taken.map(x => x.best);
+      const avg = best.length ? Math.round(best.reduce((a, b) => a + b, 0) / best.length) : null;
+      const n = k => info.filter(x => k === 'timed' ? x.card.dataset.timed : x.st === k).length;
+      const F = [['all', `All ${info.length}`], ['new', `Not taken ${n('new')}`], ['taken', `Taken ${n('taken')}`], ['retake', `↻ Retake ${n('retake')}`], ['timed', `⏱ Timed ${n('timed')}`]].filter(([k], i) => !i || n(k));
+      if(exFilter !== 'all' && !n(exFilter)) exFilter = 'all';
+      const pct = info.length ? Math.round(taken.length / info.length * 100) : 0;
+      const box = sumBox('exSum', document.getElementById('examsSearchInput'), `<div class="xx-sum"><div class="xx-ring" style="--p:${pct}"><i>${taken.length}/${info.length}<small>taken</small></i></div>
+        <div><h4>${taken.length} of ${info.length} practice exams taken${avg != null ? ` · average best ${avg}%` : ''}</h4><div class="xx-chips">${F.map(([k, l]) => `<button type="button" class="xx-chip${exFilter === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div></div></div>`);
+      box.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', ()=>{ exFilter = b.dataset.f; exEnhance(); }));
+      info.forEach(x => x.card.classList.toggle('xx-hide', exFilter !== 'all' && (exFilter === 'timed' ? !x.card.dataset.timed : x.st !== exFilter)));
+    }
+    const origEx = renderPublicExams;
+    renderPublicExams = async function(){ const r = await origEx.apply(this, arguments); try{ await exEnhance(); }catch(e){ console.error('exams design', e); } return r; };
+
+    /* ---------------- MISTAKE HISTORY ---------------- */
+    let mhAllDays = false;
+    async function mhEnhance(){
+      if(!currentStudent) return;
+      const rows = await gatherAllMistakeRows(currentStudent.username);
+      const hasAns = r => r.status === 'answered' || getQuestionExplanations(r).length > 0;
+      // summary
+      const answered = rows.filter(hasAns).length, mastered = rows.filter(r => r.masteredByStudent).length;
+      const waiting = rows.filter(r => !hasAns(r) && !r.masteredByStudent).length;
+      const lessons = {}; rows.filter(r => !r.masteredByStudent).forEach(r => { const l = (r.lesson || 'General').trim(); lessons[l] = (lessons[l] || 0) + 1; });
+      const top = Object.entries(lessons).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      const pct = rows.length ? Math.round(mastered / rows.length * 100) : 0;
+      const days = document.getElementById('dailyMistakeSummary');
+      const anchor = days && days.previousElementSibling && days.previousElementSibling.classList.contains('hw-section-title') ? days.previousElementSibling : days;
+      if(anchor && rows.length){
+        const cur = (document.getElementById('mistakeLessonFilter') || {}).value || '';
+        const box = sumBox('mhSum', anchor, `<div class="xx-sum"><div class="xx-ring" style="--p:${pct};--c:${C.green}"><i>${mastered}/${rows.length}<small>mastered</small></i></div>
+          <div><h4>${rows.length} mistake${rows.length === 1 ? '' : 's'} · <span style="color:${C.green}">✓ ${answered} explained</span> · <span style="color:${C.orange}">⏳ ${waiting} waiting</span></h4>
+          <div style="font-size:0.8rem;color:var(--muted)">Most mistakes in — tap one to see only those:</div>
+          <div class="mh-lessons">${top.map(([l, c]) => `<button type="button" data-l="${esc(l)}"${cur === l ? ' class="on"' : ''}>${esc(l)} · ${c}</button>`).join('')}${cur ? '<button type="button" data-l="">✕ All lessons</button>' : ''}</div></div></div>`);
+        box.querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', ()=>{ const sel = document.getElementById('mistakeLessonFilter'); if(!sel) return; sel.value = b.dataset.l; sel.dispatchEvent(new Event('change')); }));
+      }
+      // days: newest 3, rest behind a button
+      if(days){
+        days.classList.add('mh-days');
+        days.querySelectorAll('.mh-more').forEach(n => n.remove());
+        const dr = [...days.querySelectorAll(':scope > .hw-row')];
+        dr.forEach((r, i) => r.classList.toggle('xx-hide', !mhAllDays && i >= 3));
+        if(dr.length > 3){ const m = document.createElement('button'); m.type = 'button'; m.className = 'mh-more'; m.textContent = mhAllDays ? 'Show fewer days' : `Show all ${dr.length} days`; m.addEventListener('click', ()=>{ mhAllDays = !mhAllDays; mhEnhance(); }); days.appendChild(m); }
+      }
+      const f = document.querySelector('#tabMistakes .mistake-filters'); if(f) f.classList.add('mh-f');
+      // rows → cards (same order and filters as the list itself)
+      const visible = rows.filter(row => {
+        if(!mistakeShowMastered && row.masteredByStudent) return false;
+        if(mistakeFilterLesson && (row.lesson || 'General').trim() !== mistakeFilterLesson) return false;
+        if(mistakeFilterStatus === 'answered' && !hasAns(row)) return false;
+        if(mistakeFilterStatus === 'waiting' && hasAns(row)) return false;
+        return true;
+      });
+      const list = document.getElementById('mistakeHistoryList'); if(!list) return;
+      list.classList.add('mh-list');
+      const items = [...list.querySelectorAll(':scope > .mistake-history-row')];
+      if(items.length > visible.length) return;
+      items.forEach((item, i) => {
+        const r = visible[i]; if(!r || item.querySelector('.mh-head')) return;
+        const st = r.masteredByStudent ? ['mastered', C.green, '⭐ Mastered'] : hasAns(r) ? ['answered', C.blue, '✓ Explained'] : r.stillConfused ? ['again', C.purple, '🙋 Asked again'] : ['waiting', C.orange, '⏳ Waiting for explanation'];
+        item.style.setProperty('--c', st[1]);
+        const head = document.createElement('div'); head.className = 'mh-head';
+        head.innerHTML = `<span class="xx-pill" style="--c:${st[1]}">${st[2]}</span><span class="xx-tag">${esc(r.lesson || 'General')}</span><span class="xx-tag">${esc(r.source || '')}</span><span class="d">${r.ts ? fmtDay(r.ts) : ''}</span>`;
+        item.prepend(head);
+        const t = item.querySelector('.hw-title'); if(t) t.textContent = r.text || '';
+        if(r.chosenText !== '—' || r.correctText !== '—'){
+          const a = document.createElement('div'); a.className = 'mh-ans';
+          a.innerHTML = `${r.chosenText !== '—' ? `<span class="no">✗ You chose: ${esc(String(r.chosenText))}</span>` : ''}${r.correctText !== '—' ? `<span class="ok">✓ Correct: ${esc(String(r.correctText))}</span>` : ''}`;
+          item.querySelector('.mistake-history-main').after(a);
+        }
+      });
+    }
+    const origMh = renderMistakeHistory;
+    renderMistakeHistory = async function(){ const r = await origMh.apply(this, arguments); try{ await mhEnhance(); }catch(e){ console.error('mistakes design', e); } return r; };
+
+    /* ---------------- ASSISTANT CHAT ---------------- */
+    let acFilter = 'all', acQuery = '', acNewIds = new Set();
+    async function acEnhance(){
+      if(!currentStudent) return;
+      const list = document.getElementById('assistantChatList'); if(!list) return;
+      const rows = await gatherAllMistakeRows(currentStudent.username);
+      const answered = rows.filter(r => (r.status === 'answered' && r.answer) || getQuestionExplanations(r).length > 0);
+      answered.sort((a, b) => new Date((b.answer && b.answer.answeredAt) || b.ts || 0) - new Date((a.answer && a.answer.answeredAt) || a.ts || 0));
+      const threads = [...list.querySelectorAll('.assistant-chat-thread')];
+      if(!threads.length) return;
+      threads.forEach((th, i) => {
+        const r = answered[i]; if(!r) return;
+        th.classList.add('ac-card');
+        th.dataset.id = r.id; th.dataset.rated = r.studentRating ? '1' : ''; th.dataset.fu = r.studentFollowUp ? '1' : '';
+        th.dataset.q = `${r.text || ''} ${r.lesson || ''} ${r.source || ''} ${(r.answer && r.answer.text) || ''}`.toLowerCase();
+        if(acNewIds.has(r.id)){ th.classList.add('ac-new'); th.dataset.isnew = '1'; }
+        if(th.querySelector('.ac-head')) return;
+        const when = (r.answer && r.answer.answeredAt) || r.ts;
+        const head = document.createElement('div'); head.className = 'ac-head';
+        head.innerHTML = `${acNewIds.has(r.id) ? `<span class="xx-pill" style="--c:var(--signal)">● New</span>` : ''}<span class="xx-tag">${esc(r.lesson || 'General')}</span><span class="xx-tag">${esc(r.source || '')}</span>${r.studentRating ? `<span class="xx-pill" style="--c:${C.orange}">★ ${r.studentRating}/5</span>` : ''}<span class="d">${when ? fmtDay(when) : ''}</span>`;
+        th.prepend(head);
+        const ql = th.querySelector('.am-chat-bubble:not(.answer-bubble) .bubble-label'); if(ql && !/you asked/i.test(ql.textContent)) ql.remove();
+        const ab = th.querySelector('.answer-bubble .bubble-label');
+        if(ab && r.answer){
+          const who = String(r.answer.answeredBy || 'Your coach'); const name = who.includes('@') ? who.split('@')[0] : who;
+          const w = document.createElement('div'); w.className = 'ac-who';
+          w.innerHTML = `<span class="ac-av">${esc(name.replace(/^mr\.?\s*/i, '').trim()[0] || 'C').toUpperCase()}</span><b>${esc(name)}</b>`;
+          ab.replaceWith(w);
+        }
+        const tools = th.querySelector('.ask-followup-tools');
+        if(tools){
+          const att = th.querySelector('.ask-followup-attachments');
+          tools.classList.add('ac-fold'); if(att) att.classList.add('ac-fold');
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'ac-askbtn'; b.textContent = '💬 Still confused? Ask a follow-up';
+          tools.before(b);
+          b.addEventListener('click', ()=>{ tools.classList.remove('ac-fold'); if(att) att.classList.remove('ac-fold'); b.remove(); const ta = tools.querySelector('textarea'); if(ta) ta.focus(); });
+        }
+      });
+      // summary + filters + search
+      const rated = answered.filter(r => r.studentRating);
+      const avg = rated.length ? (rated.reduce((a, r) => a + r.studentRating, 0) / rated.length).toFixed(1) : null;
+      const nNew = threads.filter(t => t.dataset.isnew).length, nUnrated = answered.length - rated.length, nFu = answered.filter(r => r.studentFollowUp).length;
+      const F = [['all', `All ${answered.length}`], ['new', `● New ${nNew}`], ['unrated', `Not rated ${nUnrated}`], ['fu', `My follow-ups ${nFu}`]].filter(([k, l], i) => !i || /\d+$/.exec(l)[0] !== '0');
+      if(!F.some(f => f[0] === acFilter)) acFilter = 'all';
+      const anchor = list;
+      const box = sumBox('acSum', anchor, `<div class="xx-sum"><div class="xx-ring" style="--p:${answered.length ? Math.round(rated.length / answered.length * 100) : 0};--c:${C.orange}"><i>${avg || '—'}<small>${avg ? 'avg' : 'rated'}</small></i></div>
+        <div><h4>${answered.length} explanation${answered.length === 1 ? '' : 's'} from your coaches${nNew ? ` · <span style="color:var(--signal)">${nNew} new</span>` : ''}</h4>
+        <div class="xx-chips">${F.map(([k, l]) => `<button type="button" class="xx-chip${acFilter === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div></div></div>
+        <div class="ac-tools"><input type="search" id="acSearch" placeholder="🔍 Search your explanations — a word, a lesson…" value="${esc(acQuery)}" aria-label="Search explanations"></div>`);
+      box.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', ()=>{ acFilter = b.dataset.f; acEnhance(); }));
+      const s = box.querySelector('#acSearch'); s.addEventListener('input', ()=>{ acQuery = s.value; apply(); });
+      const apply = ()=> threads.forEach(t => {
+        const okF = acFilter === 'all' || (acFilter === 'new' && t.dataset.isnew) || (acFilter === 'unrated' && !t.dataset.rated) || (acFilter === 'fu' && t.dataset.fu);
+        const okQ = !acQuery.trim() || t.dataset.q.includes(acQuery.trim().toLowerCase());
+        t.classList.toggle('xx-hide', !(okF && okQ));
+      });
+      apply();
+    }
+    const origAc = renderAssistantChatList;
+    renderAssistantChatList = async function(){
+      // Remember which answers are new before the page marks them as read.
+      try{
+        if(currentStudent){
+          const rows = await gatherAllMistakeRows(currentStudent.username);
+          rows.filter(r => r.answer && !r.answer.seenByStudent).forEach(r => acNewIds.add(r.id));
+        }
+      }catch(e){}
+      const r = await origAc.apply(this, arguments);
+      try{ await acEnhance(); }catch(e){ console.error('chat design', e); }
+      return r;
+    };
+  })();
+</script>
+
 </body>
 </html>
