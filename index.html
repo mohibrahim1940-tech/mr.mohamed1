@@ -33984,5 +33984,319 @@ function scWire(){
   })();
 </script>
 
+<style>
+  /* ================= ADMIN PANEL — redesign ================= */
+  #adminDash.adm2{ max-width:1480px; padding-top:24px; }
+  .adm-shell{ display:grid; grid-template-columns:250px minmax(0,1fr); gap:28px; align-items:start; }
+  .adm-side{ position:sticky; top:92px; max-height:calc(100vh - 110px); overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:14px 10px 16px; scrollbar-width:thin; }
+  .adm-side-close{ display:none; }
+  .adm-find{ width:100%; box-sizing:border-box; padding:9px 12px; border-radius:11px; border:1px solid var(--line); background:var(--panel-2); color:var(--text); font:inherit; font-size:0.85rem; margin:0 0 10px; }
+  .adm-recent{ display:flex; flex-wrap:wrap; gap:5px; padding:0 4px 10px; margin-bottom:6px; border-bottom:1px solid var(--line); }
+  .adm-recent:empty{ display:none; }
+  .adm-recent::before{ content:'Recent'; width:100%; font-size:0.66rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:2px; }
+  .adm-recent button{ font:inherit; font-size:0.72rem; border-radius:999px; padding:3px 9px; border:1px solid var(--line); background:none; color:var(--text); cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .adm-recent button:hover{ border-color:var(--signal); color:var(--signal); }
+  #adminDash.adm2 .admin-tabs{ display:block; overflow:visible; margin:0; padding:0; }
+  .adm-grp{ margin-bottom:6px; }
+  .adm-grp-h{ display:flex; align-items:center; gap:6px; width:100%; background:none; border:none; color:var(--muted); font:inherit; font-size:0.68rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; padding:10px 8px 5px; cursor:pointer; text-align:left; }
+  .adm-grp-h::after{ content:'▾'; margin-left:auto; font-size:0.8rem; transition:transform .15s; }
+  .adm-grp.closed .adm-grp-h::after{ transform:rotate(-90deg); }
+  .adm-grp.closed .adm-grp-b{ display:none; }
+  #adminDash.adm2 .admin-tab{ display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:none; border:none; border-radius:10px; padding:8px 10px; margin:1px 0; font-size:0.86rem; color:var(--text); white-space:normal; line-height:1.3; }
+  #adminDash.adm2 .admin-tab:hover{ background:var(--panel-2); }
+  #adminDash.adm2 .admin-tab.active{ background:var(--accent-wash); color:var(--signal); font-weight:600; box-shadow:inset 3px 0 0 var(--signal); }
+  .adm-ico{ width:20px; flex-shrink:0; text-align:center; font-size:0.95rem; }
+  .adm-badge{ margin-left:auto; min-width:20px; height:20px; padding:0 6px; border-radius:999px; background:#ff6b4a; color:#fff; font-size:0.68rem; font-weight:700; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; }
+  .adm-badge:empty{ display:none; }
+  .adm-head{ display:flex; align-items:center; gap:12px; margin:0 0 18px; flex-wrap:wrap; }
+  .adm-head .adm-pages{ display:none; }
+  .adm-head h2{ margin:0; font-size:1.45rem; display:flex; align-items:center; gap:10px; }
+  .adm-head .crumb{ font-size:0.74rem; color:var(--muted); font-weight:600; letter-spacing:.06em; text-transform:uppercase; width:100%; margin-bottom:-8px; }
+  .adm-backdrop{ display:none; }
+
+  /* long explanation notes fold to one line */
+  .admin-panel > .admin-note.adm-fold{ cursor:pointer; position:relative; padding-right:90px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:18px; }
+  .admin-panel > .admin-note.adm-fold::before{ content:'ℹ️ '; }
+  .admin-panel > .admin-note.adm-fold::after{ content:'Read more'; position:absolute; right:14px; top:50%; transform:translateY(-50%); color:var(--signal); font-weight:600; background:var(--panel); padding-left:8px; }
+  .admin-panel > .admin-note.adm-fold.open{ white-space:normal; padding-right:16px; }
+  .admin-panel > .admin-note.adm-fold.open::after{ display:none; }
+
+  /* stat cards + tables */
+  #adminDash.adm2 .admin-stat-card{ border-radius:16px; padding:16px 18px; position:relative; transition:border-color .15s, transform .15s; }
+  #adminDash.adm2 .admin-stat-card .num{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.7rem; }
+  #adminDash.adm2 .admin-stats{ gap:14px; margin-bottom:26px; }
+  #adminDash.adm2 .admin-table-wrap{ border-radius:16px; }
+  #adminDash.adm2 .admin-table tbody tr:hover td{ background:var(--panel-2); }
+
+  /* overview */
+  #ovStatsRow.adm-ov{ grid-template-columns:repeat(5, minmax(0,1fr)); }
+  #ovStatsRow.adm-ov .admin-stat-card{ display:flex; flex-direction:column; gap:2px; padding-left:66px; min-height:84px; justify-content:center; }
+  #ovStatsRow.adm-ov .admin-stat-card[data-go]{ cursor:pointer; }
+  #ovStatsRow.adm-ov .admin-stat-card[data-go]:hover{ border-color:var(--c); transform:translateY(-1px); }
+  #ovStatsRow.adm-ov .admin-stat-card .lbl{ margin-top:0; }
+  #ovStatsRow.adm-ov .admin-stat-card .num{ color:var(--c); }
+  .adm-sico{ position:absolute; left:16px; top:50%; transform:translateY(-50%); width:38px; height:38px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; background:color-mix(in srgb, var(--c) 16%, transparent); }
+  .adm-todo{ background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:16px 18px; margin-bottom:18px; }
+  .adm-todo h3{ margin:0 0 12px; font-size:1rem; display:flex; align-items:center; gap:8px; }
+  .adm-todo h3 small{ font-weight:500; color:var(--muted); font-size:0.78rem; }
+  .adm-todo-g{ display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:10px; }
+  .adm-todo-i{ display:flex; align-items:center; gap:12px; text-align:left; background:var(--panel-2); border:1px solid transparent; border-radius:14px; padding:12px 14px; cursor:pointer; font:inherit; color:var(--text); }
+  .adm-todo-i:hover{ border-color:var(--c); }
+  .adm-todo-i b{ font-family:'Space Grotesk',sans-serif; font-size:1.5rem; color:var(--c); min-width:30px; }
+  .adm-todo-i span{ font-size:0.82rem; line-height:1.35; }
+  .adm-todo-i span em{ display:block; font-style:normal; color:var(--muted); font-size:0.74rem; }
+  .adm-todo-i.zero{ opacity:.55; }
+  .adm-todo-i.zero b{ color:var(--muted); }
+  #adminOverviewPanel .admin-overview-col{ background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:16px 18px; }
+  #adminOverviewPanel .ov-performer-row{ gap:12px; }
+  .adm-av{ width:34px; height:34px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:0.85rem; color:#fff; background:var(--c); }
+  .adm-mini{ height:5px; border-radius:3px; background:var(--panel-2); margin-top:6px; overflow:hidden; max-width:220px; }
+  .adm-mini i{ display:block; height:100%; border-radius:3px; background:var(--c); }
+
+  /* phone / tablet: the menu becomes a drawer */
+  @media(max-width:980px){
+    #adminDash.adm2{ padding-top:12px; }
+    .adm-shell{ grid-template-columns:minmax(0,1fr); gap:0; }
+    .adm-main{ min-width:0; }
+    .adm-side{ position:fixed; top:0; bottom:0; left:0; width:min(320px, 86vw); max-height:none; border-radius:0 20px 20px 0; z-index:460; transform:translateX(-105%); transition:transform .22s ease; padding-top:14px; }
+    .adm-side.open{ transform:none; box-shadow:0 0 60px rgba(0,0,0,.5); }
+    .adm-side-close{ display:flex; justify-content:space-between; align-items:center; padding:2px 6px 10px; font-weight:700; }
+    .adm-side-close button{ background:var(--panel-2); border:1px solid var(--line); color:var(--text); border-radius:10px; width:36px; height:36px; font-size:1rem; cursor:pointer; }
+    .adm-backdrop.open{ display:block; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:455; }
+    .adm-head{ position:sticky; top:62px; z-index:3; background:var(--ink); padding:8px 0 10px; margin-bottom:12px; flex-wrap:nowrap; }
+    .adm-head .crumb{ display:none; }
+    .adm-head .adm-pages{ display:inline-flex; align-items:center; gap:6px; flex-shrink:0; background:linear-gradient(135deg, var(--grad-a), var(--grad-b)); color:#fff; border:none; border-radius:12px; padding:9px 13px; font:inherit; font-weight:700; font-size:0.88rem; cursor:pointer; }
+    .adm-head h2{ font-size:1.05rem; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+    #ovStatsRow.adm-ov{ grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:10px; }
+    #ovStatsRow.adm-ov .admin-stat-card{ padding:12px 12px 12px 56px; min-height:70px; }
+    #ovStatsRow.adm-ov .admin-stat-card .num{ font-size:1.3rem; }
+    #ovStatsRow.adm-ov .admin-stat-card .lbl{ font-size:0.72rem; }
+    .adm-sico{ left:12px; width:34px; height:34px; font-size:1rem; }
+    .adm-todo-g{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .adm-todo-i{ padding:10px; gap:8px; }
+    .adm-todo-i b{ font-size:1.25rem; min-width:22px; }
+    .admin-panel > .admin-note.adm-fold{ padding-right:16px; }
+    .admin-panel > .admin-note.adm-fold::after{ display:none; }
+  }
+</style>
+
+<script>
+  /* =====================================================================
+     ADMIN PANEL — side menu with groups, search and recent pages; a page
+     title; a "needs your action" strip and clearer cards on Overview.
+     The original tab buttons are moved (not copied), so every click,
+     role rule and refresh that was attached to them keeps working.
+     ===================================================================== */
+  (function(){
+    const dash = document.getElementById('adminDash');
+    const tabsBox = dash && dash.querySelector('.admin-tabs');
+    if(!dash || !tabsBox) return;
+    const GROUPS = [
+      ['Home', ['adminOverviewPanel']],
+      ['Students', ['studentsPanel','homeworkPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
+      ['Teaching', ['examsPanel','skillsPanel','plansPanel','sessionsPanel','spdfPanel','booksPanel','coursesPanel','questionAnalyticsPanel']],
+      ['Parents & messages', ['waInboxPanel','aiReportsPanel','announcementsPanel','zoomChatPanel']],
+      ['Money', ['paymentsPanel','financialPanel']],
+      ['Team', ['assistantAcctsPanel','assistantActivityPanel','qualityPanel']],
+      ['Website', ['showcasePanel','ideasPanel']]
+    ];
+    const ICONS = { examsPanel:'📝', studentsPanel:'🎓', homeworkPanel:'📚', skillsPanel:'🧠', leaderboardPanel:'🏆', asksPanel:'❓', sessionsPanel:'🗓', reviewsPanel:'⭐', coursesPanel:'🎯', mistakesPanel:'❌', assistantAcctsPanel:'🧑‍💼', weeklyUpdatesPanel:'📰', competitionsPanel:'🥇', answerMistakesPanel:'💬' };
+    const tabs = [...tabsBox.querySelectorAll('.admin-tab')];
+    const byId = id => tabs.find(t => t.dataset.tab === id);
+    // tidy labels: an icon column + the name
+    tabs.forEach(t => {
+      const txt = t.textContent.trim();
+      const m = txt.match(/^(\p{Extended_Pictographic}(?:‍\p{Extended_Pictographic}|️)*)\s*(.*)$/u);
+      const ico = m ? m[1] : (ICONS[t.dataset.tab] || '•'), name = m ? m[2] : txt;
+      t.dataset.name = name; t.dataset.ico = ico;
+      t.innerHTML = `<span class="adm-ico">${ico}</span><span class="adm-nm">${esc(name)}</span><span class="adm-badge"></span>`;
+    });
+    // build the shell
+    const shell = document.createElement('div'); shell.className = 'adm-shell';
+    const side = document.createElement('aside'); side.className = 'adm-side';
+    side.innerHTML = `<div class="adm-side-close"><span>Pages</span><button type="button" aria-label="Close menu">✕</button></div>
+      <input type="search" class="adm-find" placeholder="🔍 Find a page…  (Ctrl+K)" aria-label="Find a page"><div class="adm-recent"></div>`;
+    const main = document.createElement('div'); main.className = 'adm-main';
+    const head = document.createElement('div'); head.className = 'adm-head';
+    head.innerHTML = `<button type="button" class="adm-pages">☰ Pages</button><div class="crumb"></div><h2></h2>`;
+    const back = document.createElement('div'); back.className = 'adm-backdrop';
+    tabsBox.before(shell); shell.append(side, main); side.appendChild(tabsBox); main.appendChild(head);
+    [...dash.querySelectorAll(':scope > .admin-panel')].forEach(p => main.appendChild(p));
+    document.getElementById('adminOverlay').appendChild(back);
+    dash.classList.add('adm2');
+    const closedKey = 'mi-adm-closed', recentKey = 'mi-adm-recent';
+    let closed = []; try{ closed = JSON.parse(localStorage.getItem(closedKey) || '[]'); }catch(e){}
+    const used = new Set();
+    GROUPS.forEach(([g, ids]) => addGroup(g, ids.map(byId).filter(Boolean)));
+    addGroup('More', tabs.filter(t => !used.has(t)));
+    function addGroup(name, list){
+      if(!list.length) return;
+      const box = document.createElement('div'); box.className = 'adm-grp' + (closed.includes(name) ? ' closed' : ''); box.dataset.g = name;
+      const h = document.createElement('button'); h.type = 'button'; h.className = 'adm-grp-h'; h.textContent = name;
+      const body = document.createElement('div'); body.className = 'adm-grp-b';
+      list.forEach(t => { used.add(t); body.appendChild(t); t.dataset.group = name; });
+      h.addEventListener('click', ()=>{
+        box.classList.toggle('closed');
+        closed = [...tabsBox.querySelectorAll('.adm-grp.closed')].map(x => x.dataset.g);
+        try{ localStorage.setItem(closedKey, JSON.stringify(closed)); }catch(e){}
+      });
+      box.append(h, body); tabsBox.appendChild(box);
+    }
+    // groups with no page for this role disappear
+    const syncGroups = ()=> tabsBox.querySelectorAll('.adm-grp').forEach(g => {
+      g.style.display = [...g.querySelectorAll('.admin-tab')].some(t => t.style.display !== 'none') ? '' : 'none';
+    });
+    new MutationObserver(syncGroups).observe(tabsBox, { subtree:true, attributes:true, attributeFilter:['style'] });
+    syncGroups();
+    // drawer (phones)
+    const openSide = ()=>{ side.classList.add('open'); back.classList.add('open'); };
+    const closeSide = ()=>{ side.classList.remove('open'); back.classList.remove('open'); };
+    head.querySelector('.adm-pages').addEventListener('click', openSide);
+    side.querySelector('.adm-side-close button').addEventListener('click', closeSide);
+    back.addEventListener('click', closeSide);
+    // search
+    const find = side.querySelector('.adm-find');
+    find.addEventListener('input', ()=>{
+      const q = find.value.trim().toLowerCase();
+      tabs.forEach(t => t.classList.toggle('xx-hide', !!q && !(t.dataset.name + ' ' + t.dataset.group).toLowerCase().includes(q)));
+      tabsBox.querySelectorAll('.adm-grp').forEach(g => {
+        if(q) g.classList.add('searching');
+        g.querySelector('.adm-grp-b').style.display = q ? 'block' : '';
+        g.classList.toggle('xx-hide', !!q && ![...g.querySelectorAll('.admin-tab')].some(t => !t.classList.contains('xx-hide') && t.style.display !== 'none'));
+      });
+    });
+    find.addEventListener('keydown', e => {
+      if(e.key === 'Enter'){ const t = tabs.find(t => !t.classList.contains('xx-hide') && t.style.display !== 'none'); if(t){ t.click(); find.value = ''; find.dispatchEvent(new Event('input')); } }
+      if(e.key === 'Escape'){ find.value = ''; find.dispatchEvent(new Event('input')); find.blur(); }
+    });
+    document.addEventListener('keydown', e => {
+      if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && document.getElementById('adminOverlay').classList.contains('open') && dash.classList.contains('open')){
+        e.preventDefault(); if(window.innerWidth <= 980) openSide(); find.focus();
+      }
+    });
+    // page title + recent
+    const recentBox = side.querySelector('.adm-recent');
+    const drawRecent = ()=>{
+      let r = []; try{ r = JSON.parse(localStorage.getItem(recentKey) || '[]'); }catch(e){}
+      const cur = (tabs.find(t => t.classList.contains('active')) || {}).dataset;
+      recentBox.innerHTML = '';
+      r.map(byId).filter(t => t && t.style.display !== 'none' && (!cur || t.dataset.tab !== cur.tab)).slice(0, 4).forEach(t => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = `${t.dataset.ico} ${t.dataset.name}`; b.title = t.dataset.name;
+        b.addEventListener('click', ()=> t.click()); recentBox.appendChild(b);
+      });
+    };
+    const setHead = t => {
+      head.querySelector('h2').textContent = `${t.dataset.ico} ${t.dataset.name}`;
+      head.querySelector('.crumb').textContent = t.dataset.group || '';
+    };
+    tabs.forEach(t => t.addEventListener('click', ()=>{
+      setHead(t); closeSide();
+      let r = []; try{ r = JSON.parse(localStorage.getItem(recentKey) || '[]'); }catch(e){}
+      r = [t.dataset.tab, ...r.filter(x => x !== t.dataset.tab)].slice(0, 6);
+      try{ localStorage.setItem(recentKey, JSON.stringify(r)); }catch(e){}
+      drawRecent();
+      const ov = document.getElementById('adminOverlay'); if(ov && ov.scrollTop > 200) ov.scrollTo(0, 0);
+      foldNotes();
+    }));
+    const act = tabs.find(t => t.classList.contains('active')); if(act) setHead(act);
+    drawRecent();
+    // long notes → one line, tap to read
+    function foldNotes(){
+      main.querySelectorAll(':scope > .admin-panel > .admin-note').forEach(n => {
+        if(n.dataset.fold || n.closest('#dataIntegrityBanner')) return;
+        n.dataset.fold = '1';
+        if((n.textContent || '').trim().length < 110) return;
+        n.classList.add('adm-fold');
+        n.addEventListener('click', ()=> n.classList.toggle('open'));
+      });
+    }
+    foldNotes();
+    window.admGoTo = id => { const t = byId(id); if(t && t.style.display !== 'none') t.click(); };
+    window.admSetBadge = (id, n) => { const t = byId(id); const b = t && t.querySelector('.adm-badge'); if(b) b.textContent = n ? (n > 99 ? '99+' : n) : ''; };
+  })();
+
+  /* ---------- Overview: action strip, clickable stat cards, avatars ---------- */
+  (function(){
+    if(typeof renderAdminOverviewDashboard !== 'function') return;
+    const COL = ['#3b9bff','#22c58b','#8b6cff','#f5a524','#ff6b4a','#14b8a6'];
+    const colorFor = s => COL[[...String(s)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COL.length];
+    let todoRun = 0;
+    async function todo(){
+      const panel = document.getElementById('adminOverviewPanel'); if(!panel) return;
+      let box = document.getElementById('admTodo');
+      if(!box){ box = document.createElement('div'); box.id = 'admTodo'; box.className = 'adm-todo'; document.getElementById('ovStatsRow').before(box); }
+      const run = ++todoRun;
+      const items = [
+        { id:'pending', go:'studentsPanel', c:'#f5a524', label:'New registrations', sub:'waiting for Accept' },
+        { id:'mistakes', go:'answerMistakesPanel', c:'#ff6b4a', label:'Mistakes to explain', sub:'students waiting' },
+        { id:'retakes', go:'retakesPanel', c:'#8b6cff', label:'Pending retakes', sub:'not done yet' },
+        { id:'quiet', go:'studentsPanel', c:'#3b9bff', label:'Quiet this week', sub:'no work in 7 days' }
+      ];
+      const draw = vals => {
+        if(run !== todoRun) return;
+        const total = items.reduce((a, it) => a + (Number(vals[it.id]) || 0), 0);
+        box.innerHTML = `<h3>✅ Needs your action <small>${Object.keys(vals).length < items.length ? 'checking…' : total ? 'tap one to open it' : 'all clear'}</small></h3><div class="adm-todo-g">${items.map(it => {
+          const v = vals[it.id]; const zero = v === 0;
+          return `<button type="button" class="adm-todo-i${zero ? ' zero' : ''}" style="--c:${it.c}" data-go="${it.go}"><b>${v == null ? '…' : v}</b><span>${it.label}<em>${zero ? 'nothing to do' : it.sub}</em></span></button>`;
+        }).join('')}</div>`;
+        box.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', ()=> window.admGoTo && admGoTo(b.dataset.go)));
+      };
+      const vals = {};
+      const cards = [...document.querySelectorAll('#ovStatsRow .admin-stat-card')];
+      const num = i => { const n = cards[i] && cards[i].querySelector('.num'); return n ? n.textContent.trim() : ''; };
+      if(num(3) !== '') vals.retakes = parseInt(num(3)) || 0;
+      const act = num(4).split('/').map(x => parseInt(x));
+      if(act.length === 2 && !isNaN(act[1])) vals.quiet = Math.max(0, act[1] - act[0]);
+      draw(vals);
+      try{
+        const studs = await fetchStudentsForCurrentAdmin();
+        vals.pending = studs.filter(s => (s.status || 'pending') === 'pending').length;
+        if(window.admSetBadge) admSetBadge('studentsPanel', vals.pending);
+      }catch(e){ vals.pending = '–'; }
+      draw(vals);
+      try{
+        let rows = await gatherAllMistakeRows(null);
+        if(currentAdminCourseFilter){ const ok = new Set((await fetchStudentsForCurrentAdmin()).map(s => (s.username || '').trim().toLowerCase())); rows = rows.filter(r => ok.has((r.username || '').trim().toLowerCase())); }
+        if(typeof currentAssistantAccount !== 'undefined' && currentAssistantAccount){ const ok = new Set((currentAssistantAccount.assignedStudents || []).map(s => s.trim().toLowerCase())); rows = rows.filter(r => ok.has((r.username || '').trim().toLowerCase())); }
+        if(typeof isMistakeInAssistantQueue === 'function') rows = rows.filter(isMistakeInAssistantQueue);
+        vals.mistakes = rows.filter(r => r.status !== 'answered').length;
+        if(window.admSetBadge) admSetBadge('answerMistakesPanel', vals.mistakes);
+      }catch(e){ vals.mistakes = '–'; }
+      draw(vals);
+    }
+    function dress(){
+      const row = document.getElementById('ovStatsRow');
+      if(row){
+        row.classList.add('adm-ov');
+        const meta = [['🎓','#3b9bff','studentsPanel'],['📚','#22c58b','homeworkPanel'],['📈','#8b6cff',''],['🔁','#f5a524','retakesPanel'],['⚡','#14b8a6','']];
+        [...row.querySelectorAll('.admin-stat-card')].forEach((c, i) => {
+          const m = meta[i] || ['•','var(--signal)',''];
+          c.style.setProperty('--c', m[1]);
+          if(!c.querySelector('.adm-sico')) c.insertAdjacentHTML('afterbegin', `<span class="adm-sico">${m[0]}</span>`);
+          if(m[2]){ c.dataset.go = m[2]; c.title = 'Open'; if(!c.dataset.w){ c.dataset.w = 1; c.addEventListener('click', ()=> window.admGoTo && admGoTo(c.dataset.go)); } }
+        });
+      }
+      document.querySelectorAll('#ovTopPerformers .ov-performer-row, #ovNeedsAttention .ov-performer-row').forEach(r => {
+        if(r.querySelector('.adm-av')) return;
+        const nm = r.querySelector('.ov-performer-name'); if(!nm) return;
+        const name = (nm.childNodes[0] && nm.childNodes[0].textContent || '').trim();
+        const attn = !!r.closest('#ovNeedsAttention');
+        const col = attn ? '#ff6b4a' : colorFor(name);
+        r.style.setProperty('--c', col);
+        nm.insertAdjacentHTML('beforebegin', `<span class="adm-av">${esc((name[0] || '?').toUpperCase())}</span>`);
+        const pctEl = r.querySelector('.ov-performer-pct');
+        const pct = parseInt((pctEl ? pctEl.textContent : (nm.textContent.match(/(\d+)% average/) || [])[1]) || '');
+        if(!isNaN(pct)) nm.insertAdjacentHTML('beforeend', `<div class="adm-mini"><i style="width:${Math.min(100, pct)}%"></i></div>`);
+      });
+    }
+    const orig = renderAdminOverviewDashboard;
+    renderAdminOverviewDashboard = async function(){
+      const r = await orig.apply(this, arguments);
+      try{ dress(); todo(); }catch(e){ console.error('admin overview design', e); }
+      return r;
+    };
+  })();
+</script>
+
 </body>
 </html>
