@@ -25843,10 +25843,10 @@ $$);`;
     return [...map.values()].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
       .map(g => {
         // Everyone in the session's course is on the list, also students who joined the course later.
-        const course = sessionCourseFor(g.rows, cdData.students);
-        const extra = course ? cdData.students.filter(s => s.course === course && !g.rows.some(r => cdNorm(r.username) === cdNorm(s.username)))
+        const courseList = sessionCoursesFor(g.rows, cdData.students), course = courseList.join(' + ');
+        const extra = courseList.length ? cdData.students.filter(s => courseList.includes(s.course) && !g.rows.some(r => cdNorm(r.username) === cdNorm(s.username)))
           .map(s => ({ id: '', _missing: true, username: s.username, date: dayKey, time: g.time, topic: g.topic })) : [];
-        return { ...g, tpl: g.rows[0], course, rows: [...g.rows, ...extra].sort((a, b) => cdNorm(a.username).localeCompare(cdNorm(b.username))) };
+        return { ...g, tpl: g.rows[0], course, courseList, rows: [...g.rows, ...extra].sort((a, b) => cdNorm(a.username).localeCompare(cdNorm(b.username))) };
       });
   }
   function cdRenderAttendance(){
@@ -25909,7 +25909,7 @@ $$);`;
   }
   async function cdAddAndMark(g, username, status){
     try{
-      const made = await createSessionRecordFor(g.tpl, username, { status, by: cdWho(), at: new Date().toISOString() }, g.course);
+      const made = await createSessionRecordFor(g.tpl, username, { status, by: cdWho(), at: new Date().toISOString() }, g.courseList);
       cdData.sessions.push(made);
       const k = cdNorm(username); if(!cdData.sessBy.has(k)) cdData.sessBy.set(k, []); cdData.sessBy.get(k).push(made);
     }catch(e){ alert('Could not save — check your connection and try again.'); }
@@ -30836,6 +30836,7 @@ function scWire(){
         const ok2 = await dbSet('students', studentKey(username), student);
         if(!ok2) throw new Error('Could not save the student — check your connection and try again.');
         invalidateDbCache('students'); invalidateDbCache('payments');
+        try{ await syncCourseSessions(username); }catch(e){ console.warn('auto-add to course sessions', e); }
         close();
         await renderAdminStudents();
         await refreshDashboardIfSignedInAs(username);
@@ -32065,7 +32066,7 @@ function scWire(){
       <div>
         <span class="field-label">1 · Students</span>
         <div class="as-stu-tools">
-          <select id="asCourse" class="as-in" style="flex:1 1 200px;"><option value="">Pick a course…</option></select>
+          <div class="as-courses-wrap"><span class="as-series">Courses — pick one or more. Students accepted into them later join these sessions automatically.</span><div class="cd-days as-courses" id="asCourses" role="group" aria-label="Courses"></div></div>
           <input type="search" id="asStuSearch" class="as-in" placeholder="🔍 Find a student…" aria-label="Find a student">
           <button type="button" class="btn btn-ghost" id="asStuAll">Select all shown</button>
           <button type="button" class="btn btn-ghost" id="asStuNone">Clear</button>
@@ -32128,6 +32129,7 @@ function scWire(){
     const norm = v => String(v || '').trim().toLowerCase();
     const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     let dayTimes = {}, lastTime = '18:00';
+    let selCourses = new Set(), allCourses = [];
     let students = [], sel = new Set(), days = new Set(), filter = 'upcoming', openKey = null, openMode = null, showAll = false, groups = [];
 
     function fmtTime(t){
@@ -32177,8 +32179,8 @@ function scWire(){
       $('asSave').textContent = n && ds.length ? `Add ${ds.length} session${ds.length === 1 ? '' : 's'}` : 'Add sessions';
     }
     function renderStudents(){
-      const c = $('asCourse').value, q = norm($('asStuSearch').value);
-      const list = students.filter(s => (!c || s.course === c) && (!q || norm(s.username).includes(q)));
+      const q = norm($('asStuSearch').value);
+      const list = students.filter(s => (!selCourses.size || selCourses.has(s.course)) && (!q || norm(s.username).includes(q)));
       $('asStuList').innerHTML = list.map(s => `<label class="as-stu"><input type="checkbox" value="${esc(s.username)}"${sel.has(s.username) ? ' checked' : ''}><span>${esc(s.username)}</span><span class="c">${esc(s.course || '')}</span></label>`).join('') || '<div class="admin-empty" style="padding:10px;">No approved students here.</div>';
       $('asStuList').querySelectorAll('input').forEach(cb => cb.addEventListener('change', ()=>{ cb.checked ? sel.add(cb.value) : sel.delete(cb.value); preview(); }));
       preview();
@@ -32194,15 +32196,26 @@ function scWire(){
       $('asDayTimes').querySelectorAll('[data-dt]').forEach(i => i.addEventListener('input', ()=>{ dayTimes[i.dataset.dt] = i.value; if(i.value) lastTime = i.value; preview(); }));
     }
 
+    function renderCourses(){
+      $('asCourses').innerHTML = allCourses.map(c => `<button type="button" class="cd-day${selCourses.has(c) ? ' on' : ''}" data-c="${esc(c)}" aria-pressed="${selCourses.has(c)}">${esc(c)} <small>${students.filter(s => s.course === c).length}</small></button>`).join('') || '<span class="as-series">No courses with accepted students yet.</span>';
+      $('asCourses').querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', ()=>{
+        const c = b.dataset.c, topic = $('asTopic');
+        const auto = !topic.value.trim() || topic.value === [...selCourses].join(' + ');
+        if(selCourses.has(c)){ selCourses.delete(c); students.filter(s => s.course === c).forEach(s => sel.delete(s.username)); }
+        else { selCourses.add(c); students.filter(s => s.course === c).forEach(s => sel.add(s.username)); }
+        if(auto) topic.value = [...selCourses].join(' + ');
+        renderCourses(); renderStudents();
+      }));
+    }
     async function load(){
+      try{ const added = await syncCourseSessions(); if(added.length) for(const u of new Set(added.map(r => r.username))){ try{ await refreshDashboardIfSignedInAs(u); }catch(e){} } }catch(e){ console.warn('auto-add to course sessions', e); }
       const [all, sessions] = await Promise.all([fetchStudentsForCurrentAdmin(), fetchAllSessions()]);
       students = all.filter(s => s.status === 'approved').sort((a, b) => a.username.localeCompare(b.username));
       const byUser = new Map(students.map(s => [norm(s.username), s]));
       const courses = [...new Set(students.map(s => s.course).filter(Boolean))].sort();
-      const keepC = $('asCourse').value, keepL = $('asListCourse').value;
-      $('asCourse').innerHTML = '<option value="">All courses</option>' + courses.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      const keepL = $('asListCourse').value;
+      allCourses = courses; [...selCourses].forEach(c => { if(!courses.includes(c)) selCourses.delete(c); }); renderCourses();
       $('asListCourse').innerHTML = '<option value="">All courses</option>' + courses.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-      if(courses.includes(keepC)) $('asCourse').value = keepC;
       if(courses.includes(keepL)) $('asListCourse').value = keepL;
       const scoped = currentAdminCourseFilter ? sessions.filter(s => byUser.has(norm(s.username))) : sessions;
       const map = new Map();
@@ -32219,9 +32232,10 @@ function scWire(){
         const start = new Date(`${g.date}T${t}:00`);
         const marked = g.rows.filter(r => r.coordAttendance && r.coordAttendance.status);
         const by = [...new Set(marked.map(r => r.coordAttendance.by).filter(Boolean))];
-        const course = sessionCourseFor(g.rows, students);
-        const missing = course ? students.filter(s => s.course === course && !g.rows.some(r => norm(r.username) === norm(s.username))) : [];
-        return { ...g, start, started: start.getTime() <= now, marked: marked.length, by, course, missing, total: g.rows.length + missing.length,
+        const courseList = sessionCoursesFor(g.rows, students), course = courseList.join(' + ');
+        const auto = g.rows.some(r => Array.isArray(r.courses) && r.courses.length);
+        const missing = courseList.length ? students.filter(s => courseList.includes(s.course) && !g.rows.some(r => norm(r.username) === norm(s.username))) : [];
+        return { ...g, start, started: start.getTime() <= now, marked: marked.length, by, course, courseList, auto, missing, total: g.rows.length + missing.length,
           pdf: g.rows.filter(r => r.pdfUrl).length, rec: g.rows.filter(r => r.recordingUrl).length,
           series: g.rows.find(r => r.seriesNo) || null,
           fb: g.rows.filter(r => r.feedback && r.feedback.rating) };
@@ -32255,12 +32269,13 @@ function scWire(){
               <div class="cd-sched-topic">${esc(g.topic || 'Session')}</div>
               <div class="cd-muted">${g.time ? '🕒 ' + esc(fmtTime(g.time)) + ' · ' : ''}${g.course ? `${g.total} student${g.total === 1 ? '' : 's'} in ${esc(g.course)}` : `${n} student${n === 1 ? '' : 's'}${g.courses.size ? ' · ' + esc([...g.courses].join(', ')) : ''}`}${g.link ? ` · <a href="${esc(g.link)}" target="_blank" rel="noopener">join link</a>` : ''}</div>
               ${g.series && g.series.seriesTotal ? `<div class="as-series">Session ${g.series.seriesNo} of ${g.series.seriesTotal}</div>` : ''}
+              ${g.auto ? `<div class="as-series as-auto">🔄 New students accepted into ${esc(g.course)} join automatically</div>` : ''}
               ${r0.meetingId || r0.passcode ? `<div class="as-series">${r0.meetingId ? 'Meeting ID ' + esc(r0.meetingId) : ''}${r0.meetingId && r0.passcode ? ' · ' : ''}${r0.passcode ? 'Passcode ' + esc(r0.passcode) : ''}</div>` : ''}
               ${att}${files}
               ${g.started ? `<div class="as-series">${g.fb.length ? `⭐ <b>${(g.fb.reduce((a, r) => a + r.feedback.rating, 0) / g.fb.length).toFixed(1)}</b> · ${g.fb.length} of ${n} rated` : 'No feedback yet'}</div>` : ''}
             </div>
           </div>
-          <div class="cd-sched-names">${g.rows.map(r => `<span class="cd-name-chip${r.coordAttendance && r.coordAttendance.status ? ' s-' + esc(r.coordAttendance.status) : ''}" title="${esc(r.coordAttendance && r.coordAttendance.status || 'not marked')}">${esc(r.username)}</span>`).join('')}${g.missing.map(s => `<span class="cd-name-chip att-new" title="In ${esc(g.course)} but not added to this session yet">${esc(s.username)}</span>`).join('')}</div>
+          <div class="cd-sched-names">${g.rows.map(r => `<span class="cd-name-chip${r.coordAttendance && r.coordAttendance.status ? ' s-' + esc(r.coordAttendance.status) : ''}" title="${esc(r.coordAttendance && r.coordAttendance.status || 'not marked')}">${esc(r.username)}</span>`).join('')}${g.missing.map(s => `<span class="cd-name-chip att-new" title="In the course but not added to this session">${esc(s.username)}</span>`).join('')}</div>
           <div class="cd-actions">
             <button type="button" class="cd-act${g.started && g.marked < g.total ? ' cd-act-strong' : ''}" data-a="att">✅ Attendance (${g.marked}/${g.total})</button>
             <button type="button" class="cd-act${g.started && (g.pdf < n || g.rec < n) ? ' cd-act-strong' : ''}" data-a="files">📎 PDF &amp; recording</button>
@@ -32285,6 +32300,8 @@ function scWire(){
             <label><span class="field-label">Join link</span><input type="url" class="as-in se-link" value="${esc(g.link)}"></label>
             <label><span class="field-label">Meeting ID</span><input type="text" class="as-in se-mid" value="${esc(r0.meetingId || '')}"></label>
             <label><span class="field-label">Passcode</span><input type="text" class="as-in se-pass" value="${esc(r0.passcode || '')}"></label>
+            <div style="grid-column:1/-1;"><span class="field-label">Courses${g.series ? ' — for the whole schedule' : ''} (new students join automatically)</span>
+              <div class="cd-days as-courses se-courses">${[...new Set([...allCourses, ...g.courseList])].map(c => `<button type="button" class="cd-day${g.courseList.includes(c) && g.auto ? ' on' : ''}" data-ec="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
             <div class="cd-actions" style="grid-column:1/-1;"><button type="button" class="btn btn-primary cd-small" data-a="saveedit">Save for all ${n}</button><button type="button" class="btn btn-ghost cd-small" data-a="close">Cancel</button></div>
           </div>` : ''}
         </section>`;
@@ -32292,6 +32309,7 @@ function scWire(){
         || `<div class="admin-empty">${filter === 'upcoming' ? 'No upcoming sessions — add them above.' : filter === 'files' ? '🎉 Every past session has its PDF and recording.' : 'No past sessions yet.'}</div>`;
       const more = $('asMore'); if(more) more.addEventListener('click', ()=>{ showAll = true; renderList(); });
       $('asList').querySelectorAll('.cd-sched [data-a]').forEach(b => b.addEventListener('click', ()=> act(b)));
+      $('asList').querySelectorAll('[data-ec]').forEach(b => b.addEventListener('click', ()=> b.classList.toggle('on')));
     }
 
     function attPanelHtml(g){
@@ -32334,7 +32352,7 @@ function scWire(){
               if(!await dbSet('sessions', rec.id, next)) throw new Error('save');
               g.rows[g.rows.indexOf(rec)] = next;
             }else if(t.st){
-              const made = await createSessionRecordFor(g.rows[0], t.u, { status: t.st, by: who, at: new Date().toISOString() }, g.course);
+              const made = await createSessionRecordFor(g.rows[0], t.u, { status: t.st, by: who, at: new Date().toISOString() }, g.courseList);
               g.rows.push(made); g.missing = g.missing.filter(s => norm(s.username) !== norm(t.u));
             }
           }
@@ -32370,13 +32388,21 @@ function scWire(){
         } else {
           const date = card.querySelector('.se-date').value;
           if(!date){ alert('Pick a date.'); return; }
-          patch = { topic: card.querySelector('.se-topic').value.trim(), date, time: card.querySelector('.se-time').value, link: card.querySelector('.se-link').value.trim() || null,
+          patch = { courses: [...card.querySelectorAll('.se-courses .cd-day.on')].map(x => x.dataset.ec), topic: card.querySelector('.se-topic').value.trim(), date, time: card.querySelector('.se-time').value, link: card.querySelector('.se-link').value.trim() || null,
             meetingId: card.querySelector('.se-mid').value.trim() || null, passcode: card.querySelector('.se-pass').value.trim() || null };
         }
         b.disabled = true; b.textContent = 'Saving…';
         try{
           const rows = await freshRows(ids);
-          await saveMany(rows.map(r => ({ ...r, ...patch })));
+          let courses;
+          if(patch.courses){ courses = patch.courses.length ? patch.courses : null; delete patch.courses; }
+          await saveMany(rows.map(r => ({ ...r, ...patch, ...(a === 'saveedit' ? { courses } : {}) })));
+          // The course list belongs to the whole schedule, not one day.
+          const sid = g.series && g.series.seriesId;
+          if(a === 'saveedit' && sid){
+            const others = (await fetchAllSessions()).filter(x => x.seriesId === sid && !ids.includes(x.id));
+            if(others.length) await saveMany(others.map(x => ({ ...x, courses })));
+          }
           openKey = null; openMode = null; pendingPdf = null;
           for(const r of g.rows){ try{ await refreshDashboardIfSignedInAs(r.username); }catch(e){} }
           await load(); try{ await renderAdminSessions(); }catch(e){}
@@ -32405,7 +32431,7 @@ function scWire(){
       ds.forEach((date, i) => users.forEach(username => rows.push({
         id: generateId('sess'), username, date, time: timeFor(date), link, meetingId, passcode,
         topic: numbered ? `${base} — Session ${i + 1}` : base,
-        seriesId, seriesName: base, seriesNo: i + 1, seriesTotal: ds.length, course: $('asCourse').value || null,
+        seriesId, seriesName: base, seriesNo: i + 1, seriesTotal: ds.length, courses: selCourses.size ? [...selCourses] : null,
         recordingUrl: null, recordingViewLimit: null, recordingViews: 0, pdfUrl: null, ts: now
       })));
       btn.disabled = true; btn.textContent = 'Saving…'; hint.className = 'cd-hint'; hint.textContent = '';
@@ -32413,7 +32439,8 @@ function scWire(){
         await saveMany(rows);
         hint.className = 'cd-hint good';
         hint.textContent = `✓ ${ds.length} session${ds.length === 1 ? '' : 's'} added for ${users.length} student${users.length === 1 ? '' : 's'} (${fmtDay(ds[0])} → ${fmtDay(ds[ds.length - 1])}).`;
-        sel.clear(); filter = 'upcoming';
+        if(selCourses.size) hint.textContent += ` Students accepted into ${[...selCourses].join(' + ')} later are added automatically.`;
+        sel.clear(); selCourses.clear(); renderCourses(); filter = 'upcoming';
         for(const u of users){ try{ await refreshDashboardIfSignedInAs(u); }catch(e){} }
         await load(); try{ await renderAdminSessions(); }catch(e){}
       }catch(e){
@@ -32422,15 +32449,10 @@ function scWire(){
       btn.disabled = false; preview();
     });
 
-    $('asCourse').addEventListener('change', ()=>{
-      const c = $('asCourse').value;
-      if(c){ sel.clear(); students.filter(s => s.course === c).forEach(s => sel.add(s.username)); if(!$('asTopic').value.trim()) $('asTopic').value = c; }
-      renderStudents();
-    });
     $('asStuSearch').addEventListener('input', renderStudents);
     $('asStuAll').addEventListener('click', ()=>{
-      const c = $('asCourse').value, q = norm($('asStuSearch').value);
-      students.filter(s => (!c || s.course === c) && (!q || norm(s.username).includes(q))).forEach(s => sel.add(s.username)); renderStudents();
+      const q = norm($('asStuSearch').value);
+      students.filter(s => (!selCourses.size || selCourses.has(s.course)) && (!q || norm(s.username).includes(q))).forEach(s => sel.add(s.username)); renderStudents();
     });
     $('asStuNone').addEventListener('click', ()=>{ sel.clear(); renderStudents(); });
     ['asFrom', 'asTo', 'asTopic'].forEach(id => $(id).addEventListener('input', preview));
@@ -34367,6 +34389,10 @@ function scWire(){
   .att-new-tag{ display:inline-block; margin-left:6px; font-size:0.68rem; font-weight:700; border-radius:999px; padding:1px 8px; color:var(--amber, #f5a524); border:1px dashed currentColor; vertical-align:middle; }
   .cd-att-student.att-missing{ border-style:dashed; }
   .as-att{ display:flex; flex-direction:column; gap:8px; }
+  .as-courses-wrap{ flex:1 1 100%; display:flex; flex-direction:column; gap:6px; }
+  .as-courses .cd-day{ padding:0 12px; }
+  .as-courses .cd-day small{ opacity:.75; font-weight:600; margin-left:4px; }
+  .as-auto{ color:var(--signal); }
   .as-att-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:0.88rem; }
 </style>
 <script>
@@ -34381,29 +34407,63 @@ function scWire(){
     { key: 'present', label: 'Present', short: 'P' }, { key: 'late', label: 'Late', short: 'L' },
     { key: 'absent', label: 'Absent', short: 'A' }, { key: 'excused', label: 'Excused', short: 'E' }
   ];
-  // Which course a session group belongs to: the course it was set up for,
-  // or — for older sessions — the one course all its students are in, when
-  // it covers at least half of that course (so a private session with one
-  // or two students doesn't pull in the whole class).
-  function sessionCourseFor(rows, approved){
+  // Which courses a session belongs to: the courses it was set up for, or —
+  // for older sessions — the one course all its students are in, when it
+  // covers at least half of that course (so a private session with one or
+  // two students doesn't pull in the whole class).
+  function sessionCoursesFor(rows, approved){
     const n = v => String(v || '').trim().toLowerCase();
-    const tagged = rows.find(r => r && r.course);
-    if(tagged) return tagged.course;
+    const tagged = rows.find(r => r && Array.isArray(r.courses) && r.courses.length);
+    if(tagged) return tagged.courses.slice();
+    const legacy = rows.find(r => r && r.course);
+    if(legacy) return [legacy.course];
     const byUser = new Map((approved || []).map(s => [n(s.username), s]));
     const courses = new Set(rows.map(r => (byUser.get(n(r.username)) || {}).course).filter(Boolean));
-    if(courses.size !== 1 || rows.length < 2) return null;
+    if(courses.size !== 1 || rows.length < 2) return [];
     const c = [...courses][0];
     const size = approved.filter(s => s.course === c).length;
-    return rows.length * 2 >= size ? c : null;
+    return rows.length * 2 >= size ? [c] : [];
   }
-  async function createSessionRecordFor(tpl, username, attendance, course){
-    const keep = ['date','time','link','meetingId','passcode','topic','seriesId','seriesName','seriesNo','seriesTotal','recordingUrl','recordingViewLimit','pdfUrl'];
-    const rec = { id: generateId('sess'), username, recordingViews: 0, ts: new Date().toISOString(), course: course || (tpl && tpl.course) || null };
-    keep.forEach(k => { rec[k] = tpl && tpl[k] !== undefined ? tpl[k] : null; });
+  const SESSION_COPY_FIELDS = ['date','time','link','meetingId','passcode','topic','seriesId','seriesName','seriesNo','seriesTotal','recordingUrl','recordingViewLimit','pdfUrl','courses','course'];
+  function sessionRecordFrom(tpl, username, courses){
+    const rec = { id: generateId('sess'), username, recordingViews: 0, ts: new Date().toISOString() };
+    SESSION_COPY_FIELDS.forEach(k => { rec[k] = tpl && tpl[k] !== undefined ? tpl[k] : null; });
+    if(Array.isArray(courses) && courses.length) rec.courses = courses.slice();
+    return rec;
+  }
+  async function createSessionRecordFor(tpl, username, attendance, courses){
+    const rec = sessionRecordFrom(tpl, username, courses);
     if(attendance) rec.coordAttendance = attendance;
     if(!await dbSet('sessions', rec.id, rec)) throw new Error('save failed');
     invalidateDbCache('sessions');
     return rec;
+  }
+  // AUTO-ADD: a schedule set up for one or more courses gets every accepted
+  // student of those courses — also students accepted later. Runs when a
+  // student is accepted, and as a catch-up whenever the Sessions page opens.
+  // Only sessions from today on are filled in; past ones stay as they were.
+  async function syncCourseSessions(onlyUsername){
+    const n = v => String(v || '').trim().toLowerCase();
+    const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const [all, sessions] = await Promise.all([fetchAllStudents(), fetchAllSessions()]);
+    const approved = all.filter(st => st && !st._index && st.username && st.status === 'approved' && (!onlyUsername || n(st.username) === n(onlyUsername)));
+    const groups = new Map();
+    sessions.forEach(x => {
+      if(!x || x._index || x.slotId || !x.date || x.date < today || !Array.isArray(x.courses) || !x.courses.length) return;
+      const k = `${x.date}|${x.time || ''}|${n(x.topic)}`;
+      if(!groups.has(k)) groups.set(k, { tpl: x, users: new Set() });
+      groups.get(k).users.add(n(x.username));
+    });
+    const add = [];
+    groups.forEach(g => approved.forEach(st => {
+      if(g.tpl.courses.includes(st.course) && !g.users.has(n(st.username))){ add.push(sessionRecordFrom(g.tpl, st.username)); g.users.add(n(st.username)); }
+    }));
+    for(let i = 0; i < add.length; i += 200){
+      const { error } = await supabaseClient.from('sessions').upsert(add.slice(i, i + 200).map(r => ({ id: r.id, data: r })));
+      if(error) throw error;
+    }
+    if(add.length) invalidateDbCache('sessions');
+    return add;
   }
 </script>
 </body>
