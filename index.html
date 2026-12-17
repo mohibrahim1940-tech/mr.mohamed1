@@ -17684,12 +17684,13 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       // Session notes are usually written up after the session, so this has
       // to be addable to an existing row, not only at creation time.
       tr.querySelector('.sess-pdf-btn').addEventListener('click', async ()=>{
+        if(sess.pdfs && sess.pdfs.length > 1){ alert(`This session has ${sess.pdfs.length} PDFs. Add, rename or remove them from 📅 Session schedule → 📎 PDF & recording.`); return; }
         const entered = prompt(`PDF link for ${sess.username}'s session on ${sess.date} (leave blank to remove):`, sess.pdfUrl || '');
         if(entered === null) return;
         const url = entered.trim();
         const record = await dbGet('sessions', sess.id);
         if(!record) return;
-        await dbSet('sessions', sess.id, { ...record, pdfUrl: url || null });
+        await dbSet('sessions', sess.id, { ...record, pdfUrl: url || null, pdfs: url ? [{ name: 'Session notes', url }] : [] });
         invalidateDbCache('sessions');
         await renderAdminSessions();
         await refreshDashboardIfSignedInAs(sess.username);
@@ -18295,7 +18296,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     const all = await fetchMySessions();
     const mine = all.filter(s => !s._index &&
       (s.username || '').trim().toLowerCase() === currentStudent.username.trim().toLowerCase() &&
-      (s.recordingUrl || s.pdfUrl))
+      (s.recordingUrl || s.pdfUrl || (s.pdfs && s.pdfs.length)))
       .sort((a,b)=> new Date(b.date || 0) - new Date(a.date || 0));
 
     if(mine.length === 0){
@@ -18320,7 +18321,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
                   ? `<span style="color:var(--muted); font-size:0.84rem;">🎬 No views left (${used}/${limit})</span>`
                   : `<button type="button" class="btn btn-primary watch-recording-btn" data-session-id="${esc(sess.id)}" style="padding:8px 16px; font-size:0.84rem;">🎬 Watch recording${limit !== null ? ` (${limit - used} left)` : ''}</button>`)
               : ''}
-            ${sess.pdfUrl ? `<a href="${esc(sess.pdfUrl)}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:8px 16px; font-size:0.84rem; text-decoration:none;">📄 Session notes (PDF)</a>` : ''}
+            ${(() => { const L = sessionPdfList(sess); return L.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:8px 16px; font-size:0.84rem; text-decoration:none;">📄 ${esc(L.length === 1 && p.name === 'Session notes' ? 'Session notes (PDF)' : p.name)}</a>`).join(''); })()}
           </div>
         </div>
       `;
@@ -32236,7 +32237,7 @@ function scWire(){
         const auto = g.rows.some(r => Array.isArray(r.courses) && r.courses.length);
         const missing = courseList.length ? students.filter(s => courseList.includes(s.course) && !g.rows.some(r => norm(r.username) === norm(s.username))) : [];
         return { ...g, start, started: start.getTime() <= now, marked: marked.length, by, course, courseList, auto, missing, total: g.rows.length + missing.length,
-          pdf: g.rows.filter(r => r.pdfUrl).length, rec: g.rows.filter(r => r.recordingUrl).length,
+          pdf: g.rows.filter(r => sessionPdfList(r).length).length, pdfCount: sessionPdfList(g.rows[0]).length, rec: g.rows.filter(r => r.recordingUrl).length,
           series: g.rows.find(r => r.seriesNo) || null,
           fb: g.rows.filter(r => r.feedback && r.feedback.rating) };
       }).sort((a, b) => a.start - b.start);
@@ -32284,8 +32285,9 @@ function scWire(){
             <button type="button" class="cd-act" data-a="del">🗑 Delete</button>
           </div>
           ${open && openMode === 'files' ? `<div class="as-panel">
-            <label><span class="field-label">Session PDF${r0.pdfUrl ? ' — one is already added; pick a file to replace it' : ''}</span><input type="file" accept="application/pdf,.pdf" class="as-in as-pdf"></label>
-            <span class="cd-hint as-pdf-st">${r0.pdfUrl ? `<a href="${esc(r0.pdfUrl)}" target="_blank" rel="noopener">Open the current PDF</a>` : ''}</span>
+            <div><span class="field-label">Session PDFs</span><div class="as-pdf-list"></div>
+              <label class="as-pdf-add">➕ Add PDFs<input type="file" accept="application/pdf,.pdf" multiple class="as-pdf"></label>
+              <span class="cd-hint as-pdf-st"></span></div>
             <label><span class="field-label">Recording link (YouTube — one per line for parts)</span><textarea class="as-in as-rec" rows="2" placeholder="https://youtu.be/…">${esc(r0.recordingUrl || '')}</textarea></label>
             <label><span class="field-label">Views allowed per student (blank = unlimited)</span><input type="number" min="1" class="as-in as-lim" value="${r0.recordingViewLimit || ''}"></label>
             <div class="cd-actions"><button type="button" class="btn btn-primary cd-small" data-a="savefiles">Save for all ${n}</button><button type="button" class="btn btn-ghost cd-small" data-a="close">Cancel</button><span class="cd-hint as-msg"></span></div>
@@ -32332,7 +32334,19 @@ function scWire(){
       </div>`;
     }
 
-    let pendingPdf = null;
+    let pendingPdf = null, pdfDraft = [];
+    function drawPdfList(card){
+      const box = card && card.querySelector('.as-pdf-list'); if(!box) return;
+      box.innerHTML = pdfDraft.length ? pdfDraft.map((p, i) => `<div class="as-pdf-row"><span class="as-pdf-ic">📄</span>
+          <input class="as-in as-pdf-name" data-i="${i}" value="${esc(p.name)}" aria-label="PDF name">
+          <a href="${esc(p.url)}" target="_blank" rel="noopener" class="cd-act">Open</a>
+          ${i ? `<button type="button" class="cd-act" data-pm="${i}" title="Move up">↑</button>` : ''}
+          <button type="button" class="cd-act" data-pr="${i}" title="Remove">🗑</button></div>`).join('')
+        : '<div class="as-series">No PDFs yet.</div>';
+      box.querySelectorAll('.as-pdf-name').forEach(x => x.addEventListener('input', ()=>{ pdfDraft[+x.dataset.i].name = x.value; }));
+      box.querySelectorAll('[data-pr]').forEach(x => x.addEventListener('click', ()=>{ if(confirm(`Remove “${pdfDraft[+x.dataset.pr].name}” from this session?`)){ pdfDraft.splice(+x.dataset.pr, 1); drawPdfList(card); } }));
+      box.querySelectorAll('[data-pm]').forEach(x => x.addEventListener('click', ()=>{ const i = +x.dataset.pm; [pdfDraft[i - 1], pdfDraft[i]] = [pdfDraft[i], pdfDraft[i - 1]]; drawPdfList(card); }));
+    }
     async function act(b){
       const card = b.closest('.cd-sched'), g = groups.find(x => x.key === card.dataset.key), a = b.dataset.a;
       if(!g) return;
@@ -32365,14 +32379,26 @@ function scWire(){
       if(a === 'files' || a === 'edit'){
         const same = openKey === g.key && openMode === a;
         openKey = same ? null : g.key; openMode = same ? null : a; pendingPdf = null; renderList();
-        const pdf = document.querySelector(`#asList .cd-sched[data-key="${CSS.escape(g.key)}"] .as-pdf`);
+        const cardNow = document.querySelector(`#asList .cd-sched[data-key="${CSS.escape(g.key)}"]`);
+        pdfDraft = sessionPdfList(g.rows[0]).map(p => ({ ...p }));
+        drawPdfList(cardNow);
+        const pdf = cardNow && cardNow.querySelector('.as-pdf');
         if(pdf) pdf.addEventListener('change', async ()=>{
-          const f = pdf.files[0], st = pdf.closest('.as-panel').querySelector('.as-pdf-st');
-          if(!f) return;
-          if(f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')){ alert('Pick a .pdf file.'); pdf.value = ''; return; }
-          st.textContent = 'Uploading…';
-          try{ pendingPdf = await uploadMistakeAnswerFile(f, 'pdf', 'application/pdf'); st.textContent = 'Uploaded ✓ — press Save.'; }
-          catch(e){ pendingPdf = null; pdf.value = ''; st.textContent = ''; alert(e.message || 'Could not upload that PDF — try again.'); }
+          const files = [...pdf.files], st = pdf.closest('.as-panel').querySelector('.as-pdf-st');
+          if(!files.length) return;
+          const bad = files.filter(f => f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf'));
+          if(bad.length){ alert(`Only .pdf files can be added: ${bad.map(f => f.name).join(', ')}`); pdf.value = ''; return; }
+          let done = 0;
+          for(const f of files){
+            const mb = f.size / 1048576;
+            st.textContent = `Uploading ${done + 1} of ${files.length}: ${f.name}${mb > 5 ? ` (${mb.toFixed(0)} MB — this can take a while)` : ''}…`;
+            try{
+              const url = await uploadMistakeAnswerFile(f, 'pdf', 'application/pdf');
+              pdfDraft.push({ name: f.name.replace(/\.pdf$/i, ''), url }); done++; drawPdfList(cardNow);
+            }catch(e){ alert(`Could not upload “${f.name}”: ${e.message || 'try again.'}`); }
+          }
+          pdf.value = '';
+          st.textContent = done ? `${done} PDF${done === 1 ? '' : 's'} uploaded ✓ — press Save.` : '';
         });
         return;
       }
@@ -32382,9 +32408,9 @@ function scWire(){
         let patch;
         if(a === 'savefiles'){
           const rec = card.querySelector('.as-rec').value.trim(), lim = card.querySelector('.as-lim').value.trim();
-          if(card.querySelector('.as-pdf-st').textContent.startsWith('Uploading')){ alert('Wait for the PDF to finish uploading.'); return; }
-          patch = { recordingUrl: rec || null, recordingViewLimit: lim ? parseInt(lim, 10) : null };
-          if(pendingPdf) patch.pdfUrl = pendingPdf;
+          if(card.querySelector('.as-pdf-st').textContent.startsWith('Uploading')){ alert('Wait for the PDFs to finish uploading.'); return; }
+          const pdfs = pdfDraft.filter(p => p.url).map(p => ({ name: (p.name || '').trim() || 'Session notes', url: p.url }));
+          patch = { recordingUrl: rec || null, recordingViewLimit: lim ? parseInt(lim, 10) : null, pdfs, pdfUrl: pdfs.length ? pdfs[0].url : null };
         } else {
           const date = card.querySelector('.se-date').value;
           if(!date){ alert('Pick a date.'); return; }
@@ -34393,6 +34419,13 @@ function scWire(){
   .as-courses .cd-day{ padding:0 12px; }
   .as-courses .cd-day small{ opacity:.75; font-weight:600; margin-left:4px; }
   .as-auto{ color:var(--signal); }
+  .as-pdf-list{ display:flex; flex-direction:column; gap:6px; margin:6px 0 8px; }
+  .as-pdf-row{ display:flex; align-items:center; gap:6px; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:5px 6px 5px 10px; }
+  .as-pdf-row .as-pdf-name{ flex:1; min-width:0; padding:6px 8px; margin:0; }
+  .as-pdf-row .cd-act{ flex-shrink:0; text-decoration:none; }
+  .as-pdf-add{ display:inline-flex; align-items:center; gap:6px; cursor:pointer; border:1px dashed var(--signal); color:var(--signal); border-radius:10px; padding:8px 14px; font-weight:600; font-size:0.86rem; }
+  .as-pdf-add input{ position:absolute; width:1px; height:1px; opacity:0; }
+  .as-pdf-add:focus-within{ outline:2px solid var(--signal); outline-offset:2px; }
   .as-att-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:0.88rem; }
 </style>
 <script>
@@ -34424,7 +34457,12 @@ function scWire(){
     const size = approved.filter(s => s.course === c).length;
     return rows.length * 2 >= size ? [c] : [];
   }
-  const SESSION_COPY_FIELDS = ['date','time','link','meetingId','passcode','topic','seriesId','seriesName','seriesNo','seriesTotal','recordingUrl','recordingViewLimit','pdfUrl','courses','course'];
+  // All PDFs of a session: the new list, or the single older PDF.
+  function sessionPdfList(r){
+    if(r && Array.isArray(r.pdfs) && r.pdfs.length) return r.pdfs.filter(p => p && p.url);
+    return r && r.pdfUrl ? [{ name: 'Session notes', url: r.pdfUrl }] : [];
+  }
+  const SESSION_COPY_FIELDS = ['date','time','link','meetingId','passcode','topic','seriesId','seriesName','seriesNo','seriesTotal','recordingUrl','recordingViewLimit','pdfUrl','pdfs','courses','course'];
   function sessionRecordFrom(tpl, username, courses){
     const rec = { id: generateId('sess'), username, recordingViews: 0, ts: new Date().toISOString() };
     SESSION_COPY_FIELDS.forEach(k => { rec[k] = tpl && tpl[k] !== undefined ? tpl[k] : null; });
