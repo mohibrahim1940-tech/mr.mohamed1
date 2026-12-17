@@ -25841,7 +25841,13 @@ $$);`;
       map.get(k).rows.push(x);
     });
     return [...map.values()].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
-      .map(g => ({ ...g, rows: g.rows.sort((a, b) => cdNorm(a.username).localeCompare(cdNorm(b.username))) }));
+      .map(g => {
+        // Everyone in the session's course is on the list, also students who joined the course later.
+        const course = sessionCourseFor(g.rows, cdData.students);
+        const extra = course ? cdData.students.filter(s => s.course === course && !g.rows.some(r => cdNorm(r.username) === cdNorm(s.username)))
+          .map(s => ({ id: '', _missing: true, username: s.username, date: dayKey, time: g.time, topic: g.topic })) : [];
+        return { ...g, tpl: g.rows[0], course, rows: [...g.rows, ...extra].sort((a, b) => cdNorm(a.username).localeCompare(cdNorm(b.username))) };
+      });
   }
   function cdRenderAttendance(){
     const el = document.getElementById('cdAttendance');
@@ -25864,7 +25870,7 @@ $$);`;
         return `<section class="cd-card cd-att-group" data-g="${gi}">
           <div class="cd-card-head">
             <div class="cd-att-title">${cdRing(Math.round(marked / g.rows.length * 100), 56, { tone: 'signal', stroke: 6 })}
-              <div><h3>${esc(g.topic || 'Session')}</h3><div class="cd-muted">${esc(cdFmtDay(day))}${g.time ? ' · ' + esc(g.time) : ''} · ${marked}/${g.rows.length} marked · ${present} attended</div></div></div>
+              <div><h3>${esc(g.topic || 'Session')}</h3><div class="cd-muted">${esc(cdFmtDay(day))}${g.time ? ' · ' + esc(g.time) : ''}${g.course ? ' · ' + esc(g.course) : ''} · ${marked}/${g.rows.length} marked · ${present} attended</div></div></div>
             <button type="button" class="btn btn-ghost cd-small cd-all-present" data-g="${gi}">✓ Everyone not marked → Present</button>
           </div>
           <div class="cd-att-list">${rows.map(r => {
@@ -25872,9 +25878,9 @@ $$);`;
             const auto = totalAttendedMinutes(r);
             const m = cdData.metrics.get(cdNorm(r.username));
             const parentWa = m && st === 'absent' ? cdWaLink(m.st.parentNumber, `Hello, this is ${cdWho()} from Mr. Mohamed Ibrahim's math class. ${r.username} was absent from today's session (${g.topic || 'math session'}, ${cdFmtDay(day)}). The recording is on the website. Please make sure they watch it. Thank you!`) : null;
-            return `<div class="cd-att-student${st ? ' is-' + st : ''}" data-id="${esc(r.id)}">
-              <div class="cd-att-who"><div class="cd-student-name">${esc(r.username)}</div>
-                <div class="cd-muted">${auto ? `joined online ${auto} min` : 'no online join recorded'}${r.coordAttendance && r.coordAttendance.by ? ` · marked by ${esc(r.coordAttendance.by)}` : ''}</div></div>
+            return `<div class="cd-att-student${st ? ' is-' + st : ''}${r._missing ? ' att-missing' : ''}" data-id="${esc(r.id)}" data-u="${esc(r.username)}">
+              <div class="cd-att-who"><div class="cd-student-name">${esc(r.username)}${r._missing ? ' <span class="att-new-tag">not added yet</span>' : ''}</div>
+                <div class="cd-muted">${auto ? `joined online ${auto} min` : r._missing ? 'joined the course after this session was set — marking adds them' : 'no online join recorded'}${r.coordAttendance && r.coordAttendance.by ? ` · marked by ${esc(r.coordAttendance.by)}` : ''}</div></div>
               <div class="cd-seg" role="group" aria-label="Attendance for ${esc(r.username)}">
                 ${CD_STATUSES.map(s => `<button type="button" class="cd-seg-btn s-${s.key}${st === s.key ? ' on' : ''}" data-status="${s.key}" aria-pressed="${st === s.key}" title="${s.label}"><span class="cd-seg-full">${s.label}</span><span class="cd-seg-short">${s.short}</span></button>`).join('')}
               </div>
@@ -25888,7 +25894,8 @@ $$);`;
     el.querySelectorAll('.cd-seg-btn').forEach(b => b.addEventListener('click', async ()=>{
       const row = b.closest('.cd-att-student');
       const on = b.classList.contains('on');
-      await cdSetAttendance(row.dataset.id, on ? null : b.dataset.status);
+      if(row.dataset.id) await cdSetAttendance(row.dataset.id, on ? null : b.dataset.status);
+      else if(!on) await cdAddAndMark(groups[Number(row.closest('.cd-att-group').dataset.g)], row.dataset.u, b.dataset.status);
       cdRenderAttendance();
     }));
     el.querySelectorAll('.cd-all-present').forEach(b => b.addEventListener('click', async ()=>{
@@ -25896,9 +25903,16 @@ $$);`;
       const todo = g.rows.filter(r => !(r.coordAttendance && r.coordAttendance.status));
       if(!todo.length) return;
       b.disabled = true; b.textContent = 'Saving…';
-      for(const r of todo) await cdSetAttendance(r.id, 'present');
+      for(const r of todo){ if(r.id) await cdSetAttendance(r.id, 'present'); else await cdAddAndMark(g, r.username, 'present'); }
       cdRenderAttendance();
     }));
+  }
+  async function cdAddAndMark(g, username, status){
+    try{
+      const made = await createSessionRecordFor(g.tpl, username, { status, by: cdWho(), at: new Date().toISOString() }, g.course);
+      cdData.sessions.push(made);
+      const k = cdNorm(username); if(!cdData.sessBy.has(k)) cdData.sessBy.set(k, []); cdData.sessBy.get(k).push(made);
+    }catch(e){ alert('Could not save — check your connection and try again.'); }
   }
   async function cdSetAttendance(sessionId, status){
     const rec = await dbGet('sessions', sessionId);
@@ -32205,7 +32219,9 @@ function scWire(){
         const start = new Date(`${g.date}T${t}:00`);
         const marked = g.rows.filter(r => r.coordAttendance && r.coordAttendance.status);
         const by = [...new Set(marked.map(r => r.coordAttendance.by).filter(Boolean))];
-        return { ...g, start, started: start.getTime() <= now, marked: marked.length, by,
+        const course = sessionCourseFor(g.rows, students);
+        const missing = course ? students.filter(s => s.course === course && !g.rows.some(r => norm(r.username) === norm(s.username))) : [];
+        return { ...g, start, started: start.getTime() <= now, marked: marked.length, by, course, missing, total: g.rows.length + missing.length,
           pdf: g.rows.filter(r => r.pdfUrl).length, rec: g.rows.filter(r => r.recordingUrl).length,
           series: g.rows.find(r => r.seriesNo) || null,
           fb: g.rows.filter(r => r.feedback && r.feedback.rating) };
@@ -32227,8 +32243,8 @@ function scWire(){
       $('asList').innerHTML = fbHead + shown.map(g => {
         const n = g.rows.length, d = new Date(g.date + 'T00:00:00');
         const att = !g.started ? `<span class="cd-sched-state up">Coming up</span>`
-          : g.marked === n ? `<span class="cd-sched-state ok">✓ Attendance done${g.by.length ? ' by ' + esc(g.by.join(', ')) : ''}</span>`
-          : `<span class="cd-sched-state due">✋ Attendance: ${g.marked} of ${n} marked${g.by.length ? ' (' + esc(g.by.join(', ')) + ')' : ''}</span>`;
+          : g.marked === g.total ? `<span class="cd-sched-state ok">✓ Attendance done${g.by.length ? ' by ' + esc(g.by.join(', ')) : ''}</span>`
+          : `<span class="cd-sched-state due">✋ Attendance: ${g.marked} of ${g.total} marked${g.by.length ? ' (' + esc(g.by.join(', ')) + ')' : ''}</span>`;
         const files = g.started ? `<div class="as-files"><span class="${g.pdf === n ? 'ok' : 'miss'}">📄 PDF ${g.pdf === n ? '✓' : g.pdf ? `${g.pdf}/${n}` : 'missing'}</span><span class="${g.rec === n ? 'ok' : 'miss'}">🎬 Recording ${g.rec === n ? '✓' : g.rec ? `${g.rec}/${n}` : 'missing'}</span></div>` : '';
         const open = openKey === g.key;
         const r0 = g.rows[0] || {};
@@ -32237,15 +32253,16 @@ function scWire(){
             <div class="cd-sched-date"><span class="d">${d.getDate()}</span><span class="m">${esc(d.toLocaleDateString(undefined, { month: 'short' }))}</span><span class="w">${esc(d.toLocaleDateString(undefined, { weekday: 'short' }))}</span></div>
             <div class="cd-sched-main">
               <div class="cd-sched-topic">${esc(g.topic || 'Session')}</div>
-              <div class="cd-muted">${g.time ? '🕒 ' + esc(fmtTime(g.time)) + ' · ' : ''}${n} student${n === 1 ? '' : 's'}${g.courses.size ? ' · ' + esc([...g.courses].join(', ')) : ''}${g.link ? ` · <a href="${esc(g.link)}" target="_blank" rel="noopener">join link</a>` : ''}</div>
+              <div class="cd-muted">${g.time ? '🕒 ' + esc(fmtTime(g.time)) + ' · ' : ''}${g.course ? `${g.total} student${g.total === 1 ? '' : 's'} in ${esc(g.course)}` : `${n} student${n === 1 ? '' : 's'}${g.courses.size ? ' · ' + esc([...g.courses].join(', ')) : ''}`}${g.link ? ` · <a href="${esc(g.link)}" target="_blank" rel="noopener">join link</a>` : ''}</div>
               ${g.series && g.series.seriesTotal ? `<div class="as-series">Session ${g.series.seriesNo} of ${g.series.seriesTotal}</div>` : ''}
               ${r0.meetingId || r0.passcode ? `<div class="as-series">${r0.meetingId ? 'Meeting ID ' + esc(r0.meetingId) : ''}${r0.meetingId && r0.passcode ? ' · ' : ''}${r0.passcode ? 'Passcode ' + esc(r0.passcode) : ''}</div>` : ''}
               ${att}${files}
               ${g.started ? `<div class="as-series">${g.fb.length ? `⭐ <b>${(g.fb.reduce((a, r) => a + r.feedback.rating, 0) / g.fb.length).toFixed(1)}</b> · ${g.fb.length} of ${n} rated` : 'No feedback yet'}</div>` : ''}
             </div>
           </div>
-          <div class="cd-sched-names">${g.rows.map(r => `<span class="cd-name-chip${r.coordAttendance && r.coordAttendance.status ? ' s-' + esc(r.coordAttendance.status) : ''}" title="${esc(r.coordAttendance && r.coordAttendance.status || 'not marked')}">${esc(r.username)}</span>`).join('')}</div>
+          <div class="cd-sched-names">${g.rows.map(r => `<span class="cd-name-chip${r.coordAttendance && r.coordAttendance.status ? ' s-' + esc(r.coordAttendance.status) : ''}" title="${esc(r.coordAttendance && r.coordAttendance.status || 'not marked')}">${esc(r.username)}</span>`).join('')}${g.missing.map(s => `<span class="cd-name-chip att-new" title="In ${esc(g.course)} but not added to this session yet">${esc(s.username)}</span>`).join('')}</div>
           <div class="cd-actions">
+            <button type="button" class="cd-act${g.started && g.marked < g.total ? ' cd-act-strong' : ''}" data-a="att">✅ Attendance (${g.marked}/${g.total})</button>
             <button type="button" class="cd-act${g.started && (g.pdf < n || g.rec < n) ? ' cd-act-strong' : ''}" data-a="files">📎 PDF &amp; recording</button>
             ${g.fb.length ? `<button type="button" class="cd-act" data-a="fb">💬 Feedback (${g.fb.length})</button>` : ''}
             <button type="button" class="cd-act" data-a="edit">✏️ Edit</button>
@@ -32258,6 +32275,7 @@ function scWire(){
             <label><span class="field-label">Views allowed per student (blank = unlimited)</span><input type="number" min="1" class="as-in as-lim" value="${r0.recordingViewLimit || ''}"></label>
             <div class="cd-actions"><button type="button" class="btn btn-primary cd-small" data-a="savefiles">Save for all ${n}</button><button type="button" class="btn btn-ghost cd-small" data-a="close">Cancel</button><span class="cd-hint as-msg"></span></div>
           </div>` : ''}
+          ${open && openMode === 'att' ? attPanelHtml(g) : ''}
           ${open && openMode === 'fb' ? `<div class="as-panel">${g.fb.slice().sort((a, b) => a.feedback.rating - b.feedback.rating).map(r => `<div class="as-fb-row"><span class="as-fb-st">${'★'.repeat(r.feedback.rating)}<i>${'★'.repeat(5 - r.feedback.rating)}</i></span><b>${esc(r.username)}</b><span class="as-fb-c">${esc(r.feedback.comment || '')}</span></div>`).join('')}
             ${n - g.fb.length ? `<div class="as-series">Not rated yet: ${g.rows.filter(r => !(r.feedback && r.feedback.rating)).map(r => esc(r.username)).join(', ')}</div>` : ''}</div>` : ''}
           ${open && openMode === 'edit' ? `<div class="as-panel as-grid">
@@ -32276,11 +32294,56 @@ function scWire(){
       $('asList').querySelectorAll('.cd-sched [data-a]').forEach(b => b.addEventListener('click', ()=> act(b)));
     }
 
+    function attPanelHtml(g){
+      const roster = [...g.rows.map(r => ({ u: r.username, r })), ...g.missing.map(s => ({ u: s.username, r: null }))].sort((a, b) => norm(a.u).localeCompare(norm(b.u)));
+      const present = g.rows.filter(r => r.coordAttendance && ['present', 'late'].includes(r.coordAttendance.status)).length;
+      return `<div class="as-panel as-att">
+        <div class="as-att-head"><span><b>${g.marked}/${g.total}</b> marked · <b>${present}</b> attended${g.course ? ` · everyone in <b>${esc(g.course)}</b>` : ''}</span>
+          ${g.marked < g.total ? `<button type="button" class="btn btn-ghost cd-small" data-a="allp">✓ Everyone not marked → Present</button>` : ''}</div>
+        ${g.missing.length ? `<div class="as-series">🆕 ${g.missing.length === 1 ? '1 student is in the course but wasn\'t' : g.missing.length + ' students are in the course but weren\'t'} on this session's list (joined later). Marking ${g.missing.length === 1 ? 'them' : 'one'} adds them to this session.</div>` : ''}
+        ${roster.map(({ u, r }) => {
+          const st = r && r.coordAttendance && r.coordAttendance.status;
+          const auto = r ? totalAttendedMinutes(r) : null;
+          return `<div class="cd-att-student${st ? ' is-' + st : ''}${r ? '' : ' att-missing'}">
+            <div class="cd-att-who"><div class="cd-student-name">${esc(u)}${r ? '' : ' <span class="att-new-tag">not added yet</span>'}</div>
+              <div class="cd-muted">${auto ? `joined online ${auto} min` : r ? 'no online join recorded' : 'joined the course after this session was set'}${st && r.coordAttendance.by ? ` · marked by ${esc(r.coordAttendance.by)}` : ''}</div></div>
+            <div class="cd-seg" role="group" aria-label="Attendance for ${esc(u)}">
+              ${CD_ATT_STATUSES.map(s => `<button type="button" class="cd-seg-btn s-${s.key}${st === s.key ? ' on' : ''}" data-a="mark" data-u="${esc(u)}" data-s="${s.key}" aria-pressed="${st === s.key}" title="${s.label}"><span class="cd-seg-full">${s.label}</span><span class="cd-seg-short">${s.short}</span></button>`).join('')}
+            </div></div>`;
+        }).join('')}
+      </div>`;
+    }
+
     let pendingPdf = null;
     async function act(b){
       const card = b.closest('.cd-sched'), g = groups.find(x => x.key === card.dataset.key), a = b.dataset.a;
       if(!g) return;
-      if(a === 'fb'){ const same = openKey === g.key && openMode === 'fb'; openKey = same ? null : g.key; openMode = same ? null : 'fb'; renderList(); return; }
+      if(a === 'fb' || a === 'att'){ const same = openKey === g.key && openMode === a; openKey = same ? null : g.key; openMode = same ? null : a; renderList(); return; }
+      if(a === 'mark' || a === 'allp'){
+        const who = (typeof getCurrentAnswererIdentity === 'function' && getCurrentAnswererIdentity()) || 'Admin';
+        const todo = a === 'allp'
+          ? [...g.rows.filter(r => !(r.coordAttendance && r.coordAttendance.status)).map(r => ({ u: r.username, st: 'present' })), ...g.missing.map(s => ({ u: s.username, st: 'present' }))]
+          : [{ u: b.dataset.u, st: b.classList.contains('on') ? null : b.dataset.s }];
+        if(!todo.length) return;
+        card.querySelectorAll('.as-att [data-a]').forEach(x => x.disabled = true);
+        try{
+          for(const t of todo){
+            const rec = g.rows.find(r => norm(r.username) === norm(t.u));
+            if(rec){
+              const next = { ...rec }; if(t.st) next.coordAttendance = { status: t.st, by: who, at: new Date().toISOString() }; else delete next.coordAttendance;
+              if(!await dbSet('sessions', rec.id, next)) throw new Error('save');
+              g.rows[g.rows.indexOf(rec)] = next;
+            }else if(t.st){
+              const made = await createSessionRecordFor(g.rows[0], t.u, { status: t.st, by: who, at: new Date().toISOString() }, g.course);
+              g.rows.push(made); g.missing = g.missing.filter(s => norm(s.username) !== norm(t.u));
+            }
+          }
+          invalidateDbCache('sessions');
+        }catch(e){ alert('Could not save — check your connection and try again.'); }
+        const marked = g.rows.filter(r => r.coordAttendance && r.coordAttendance.status);
+        g.marked = marked.length; g.by = [...new Set(marked.map(r => r.coordAttendance.by).filter(Boolean))]; g.total = g.rows.length + g.missing.length;
+        renderList(); return;
+      }
       if(a === 'files' || a === 'edit'){
         const same = openKey === g.key && openMode === a;
         openKey = same ? null : g.key; openMode = same ? null : a; pendingPdf = null; renderList();
@@ -32342,7 +32405,7 @@ function scWire(){
       ds.forEach((date, i) => users.forEach(username => rows.push({
         id: generateId('sess'), username, date, time: timeFor(date), link, meetingId, passcode,
         topic: numbered ? `${base} — Session ${i + 1}` : base,
-        seriesId, seriesName: base, seriesNo: i + 1, seriesTotal: ds.length,
+        seriesId, seriesName: base, seriesNo: i + 1, seriesTotal: ds.length, course: $('asCourse').value || null,
         recordingUrl: null, recordingViewLimit: null, recordingViews: 0, pdfUrl: null, ts: now
       })));
       btn.disabled = true; btn.textContent = 'Saving…'; hint.className = 'cd-hint'; hint.textContent = '';
@@ -34298,5 +34361,50 @@ function scWire(){
   })();
 </script>
 
+
+<style>
+  .cd-name-chip.att-new{ border-style:dashed; opacity:.75; }
+  .att-new-tag{ display:inline-block; margin-left:6px; font-size:0.68rem; font-weight:700; border-radius:999px; padding:1px 8px; color:var(--amber, #f5a524); border:1px dashed currentColor; vertical-align:middle; }
+  .cd-att-student.att-missing{ border-style:dashed; }
+  .as-att{ display:flex; flex-direction:column; gap:8px; }
+  .as-att-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:0.88rem; }
+</style>
+<script>
+  /* =====================================================================
+     ATTENDANCE FOR THE WHOLE COURSE
+     A session set up for a course shows every approved student in that
+     course on its attendance list, also students who joined the course
+     after the sessions were created. Marking one of them creates their
+     session record (same link, recording and PDF as the rest of the group).
+     ===================================================================== */
+  const CD_ATT_STATUSES = [
+    { key: 'present', label: 'Present', short: 'P' }, { key: 'late', label: 'Late', short: 'L' },
+    { key: 'absent', label: 'Absent', short: 'A' }, { key: 'excused', label: 'Excused', short: 'E' }
+  ];
+  // Which course a session group belongs to: the course it was set up for,
+  // or — for older sessions — the one course all its students are in, when
+  // it covers at least half of that course (so a private session with one
+  // or two students doesn't pull in the whole class).
+  function sessionCourseFor(rows, approved){
+    const n = v => String(v || '').trim().toLowerCase();
+    const tagged = rows.find(r => r && r.course);
+    if(tagged) return tagged.course;
+    const byUser = new Map((approved || []).map(s => [n(s.username), s]));
+    const courses = new Set(rows.map(r => (byUser.get(n(r.username)) || {}).course).filter(Boolean));
+    if(courses.size !== 1 || rows.length < 2) return null;
+    const c = [...courses][0];
+    const size = approved.filter(s => s.course === c).length;
+    return rows.length * 2 >= size ? c : null;
+  }
+  async function createSessionRecordFor(tpl, username, attendance, course){
+    const keep = ['date','time','link','meetingId','passcode','topic','seriesId','seriesName','seriesNo','seriesTotal','recordingUrl','recordingViewLimit','pdfUrl'];
+    const rec = { id: generateId('sess'), username, recordingViews: 0, ts: new Date().toISOString(), course: course || (tpl && tpl.course) || null };
+    keep.forEach(k => { rec[k] = tpl && tpl[k] !== undefined ? tpl[k] : null; });
+    if(attendance) rec.coordAttendance = attendance;
+    if(!await dbSet('sessions', rec.id, rec)) throw new Error('save failed');
+    invalidateDbCache('sessions');
+    return rec;
+  }
+</script>
 </body>
 </html>
