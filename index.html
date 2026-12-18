@@ -34504,5 +34504,175 @@ function scWire(){
     return add;
   }
 </script>
+<style>
+  /* ================= REST DAY ================= */
+  .rd-card{ background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:14px 16px; margin:0 0 18px; }
+  .rd-top{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .rd-top .rd-ico{ width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.3rem; background:rgba(139,108,255,.15); flex-shrink:0; }
+  .rd-top .rd-t{ flex:1; min-width:200px; }
+  .rd-top .rd-t b{ display:block; font-size:1rem; }
+  .rd-top .rd-t span{ font-size:0.82rem; color:var(--muted); }
+  .rd-panel{ margin-top:14px; display:flex; flex-direction:column; gap:12px; border-top:1px solid var(--line); padding-top:14px; }
+  .rd-row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .rd-row input[type=date]{ max-width:200px; }
+  .rd-prev{ background:var(--panel-2); border-radius:12px; padding:10px 12px; font-size:0.86rem; line-height:1.55; }
+  .rd-prev ul{ margin:6px 0 0; padding-left:18px; }
+  .rd-prev .rd-zero{ color:var(--muted); }
+  .rd-go{ background:#8b6cff !important; border-color:#8b6cff !important; color:#fff !important; }
+  .rd-list{ display:flex; flex-direction:column; gap:6px; }
+  .rd-item{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:0.84rem; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .rd-item .rd-when{ font-weight:700; }
+  .rd-item .rd-meta{ flex:1; min-width:160px; color:var(--muted); }
+  .rd-item.undone{ opacity:.55; }
+  .rd-banner{ display:flex; gap:14px; align-items:center; flex-wrap:wrap; background:linear-gradient(135deg, rgba(139,108,255,.16), rgba(59,155,255,.12)); border:1px solid rgba(139,108,255,.45); border-radius:18px; padding:14px 16px; margin:0 0 16px; }
+  .rd-banner .rd-ico{ font-size:1.8rem; }
+  .rd-banner .rd-t{ flex:1; min-width:200px; }
+  .rd-banner .rd-t b{ display:block; font-size:1.02rem; margin-bottom:2px; }
+  .rd-banner .rd-t span{ font-size:0.86rem; color:var(--muted); }
+  .rd-banner .rd-acts{ display:flex; gap:8px; flex-wrap:wrap; }
+  .rd-banner .rd-acts button{ padding:8px 14px; font-size:0.84rem; }
+</style>
+
+<script>
+  /* =====================================================================
+     REST DAY
+     Admin picks a day and one or more courses → the homework that appears
+     on that day for those students is removed, and the students see a
+     "Rest day — revise today" message instead. Removed homework is kept in
+     the rest_days table, so a rest day can be undone (homework comes back).
+     ===================================================================== */
+  const rdDay = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const rdNorm = v => String(v || '').trim().toLowerCase();
+  const rdFmt = day => new Date(day + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+  async function rdFetchAll(){
+    try{ return (await dbGetAllByIdPrefix('rest_days', 'rest-')).filter(r => r && r.date); }catch(e){ return []; }
+  }
+
+  /* ---------------- ADMIN: Homework page card ---------------- */
+  (function(){
+    const panel = document.getElementById('homeworkPanel'); if(!panel) return;
+    const card = document.createElement('div'); card.className = 'rd-card'; card.id = 'rdCard';
+    card.innerHTML = `<div class="rd-top"><span class="rd-ico">😴</span>
+        <div class="rd-t"><b>Rest day</b><span>Give a course a day off: that day's homework is removed and students see a "revise today" message.</span></div>
+        <button type="button" class="btn btn-ghost" id="rdOpen">Plan a rest day</button></div>
+      <div class="rd-panel" id="rdPanel" hidden>
+        <div class="rd-row"><label><span class="field-label">Day</span><input type="date" id="rdDate" class="as-in"></label></div>
+        <div><span class="field-label">Courses</span><div class="cd-days as-courses" id="rdCourses"></div></div>
+        <div class="rd-prev" id="rdPrev"></div>
+        <div class="rd-row"><button type="button" class="btn btn-primary rd-go" id="rdGo" disabled>😴 Make it a rest day</button><span class="cd-hint" id="rdMsg"></span></div>
+        <div><span class="field-label">Rest days</span><div class="rd-list" id="rdList"></div></div>
+      </div>`;
+    const note = panel.querySelector(':scope > .admin-note');
+    if(note) note.after(card); else panel.prepend(card);
+    const $ = id => document.getElementById(id);
+    let courses = new Set(), students = [], hwIdx = [], plan = [];
+    $('rdDate').value = rdDay(new Date());
+    $('rdOpen').addEventListener('click', async ()=>{
+      const p = $('rdPanel'); p.hidden = !p.hidden; $('rdOpen').textContent = p.hidden ? 'Plan a rest day' : 'Close';
+      if(!p.hidden) await load();
+    });
+    $('rdDate').addEventListener('change', preview);
+    async function load(){
+      $('rdPrev').textContent = 'Loading…';
+      const [st, idx] = await Promise.all([fetchStudentsForCurrentAdmin(), fetchHomeworkIndex()]);
+      students = st.filter(s => s && s.username && (s.status || 'pending') === 'approved');
+      hwIdx = idx;
+      const list = [...new Set(students.map(s => s.course).filter(Boolean))].sort();
+      [...courses].forEach(c => { if(!list.includes(c)) courses.delete(c); });
+      $('rdCourses').innerHTML = list.map(c => `<button type="button" class="cd-day${courses.has(c) ? ' on' : ''}" data-c="${esc(c)}">${esc(c)} <small>${students.filter(s => s.course === c).length}</small></button>`).join('') || '<span class="as-series">No accepted students yet.</span>';
+      $('rdCourses').querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', ()=>{ courses.has(b.dataset.c) ? courses.delete(b.dataset.c) : courses.add(b.dataset.c); b.classList.toggle('on'); preview(); }));
+      preview(); drawList();
+    }
+    function preview(){
+      const day = $('rdDate').value;
+      const users = new Set(students.filter(s => courses.has(s.course)).map(s => rdNorm(s.username)));
+      plan = hwIdx.filter(h => users.has(rdNorm(h.username)) && h.status !== 'completed' && rdDay(h.publishAt || h.ts) === day);
+      const byTitle = {}; plan.forEach(h => { byTitle[h.title || 'Homework'] = (byTitle[h.title || 'Homework'] || 0) + 1; });
+      const who = new Set(plan.map(h => rdNorm(h.username))).size;
+      if(!courses.size){ $('rdPrev').innerHTML = '<span class="rd-zero">Pick the course(s) that get the day off.</span>'; }
+      else if(!day){ $('rdPrev').innerHTML = '<span class="rd-zero">Pick a day.</span>'; }
+      else $('rdPrev').innerHTML = `<b>${esc(rdFmt(day))}</b> · ${users.size} student${users.size === 1 ? '' : 's'} in ${esc([...courses].join(' + '))}<br>` +
+        (plan.length ? `${plan.length} homework will be removed from ${who} student${who === 1 ? '' : 's'}:<ul>${Object.entries(byTitle).map(([t, c]) => `<li>${esc(t)} — ${c} student${c === 1 ? '' : 's'}</li>`).join('')}</ul>`
+          : `<span class="rd-zero">No homework appears on this day for them — they'll still see the rest-day message.</span>`) +
+        `<div style="margin-top:6px;color:var(--muted);font-size:0.8rem;">Homework already finished is kept. You can undo this later.</div>`;
+      $('rdGo').disabled = !courses.size || !day;
+      $('rdGo').textContent = plan.length ? `😴 Make it a rest day — remove ${plan.length} homework` : '😴 Make it a rest day';
+    }
+    $('rdGo').addEventListener('click', async ()=>{
+      const day = $('rdDate').value, cs = [...courses];
+      if(!confirm(`Rest day on ${rdFmt(day)} for ${cs.join(' + ')}?${plan.length ? `\n\n${plan.length} homework will be removed from students (you can undo it).` : ''}`)) return;
+      $('rdGo').disabled = true; $('rdMsg').textContent = 'Working…';
+      try{
+        const ids = plan.map(h => h.id);
+        let backup = [];
+        for(let i = 0; i < ids.length; i += 100){
+          const part = ids.slice(i, i + 100);
+          const { data, error } = await supabaseClient.from('homework').select('id,data').in('id', [...part, ...part.map(x => 'idx-' + x)]);
+          if(error) throw error; backup = backup.concat(data || []);
+        }
+        const who = (typeof getCurrentAnswererIdentity === 'function' && getCurrentAnswererIdentity()) || 'Admin';
+        const rec = { id: `rest-${day}-${Math.random().toString(36).slice(2, 7)}`, date: day, courses: cs, by: who, at: new Date().toISOString(), removed: backup, count: ids.length, titles: [...new Set(plan.map(h => h.title || 'Homework'))] };
+        if(!await dbSet('rest_days', rec.id, rec)) throw new Error('save');
+        let gone = 0; for(const id of ids){ if(await deleteHomeworkEntry(id)) gone++; }
+        invalidateDbCache('homework'); invalidateDbCache('rest_days');
+        $('rdMsg').textContent = `✓ Rest day saved — ${gone} homework removed.`;
+        hwIdx = await fetchHomeworkIndex(); preview(); drawList();
+        try{ if(typeof renderAdminHomework === 'function') renderAdminHomework(); }catch(e){}
+      }catch(e){ $('rdMsg').textContent = ''; alert('Could not finish — check your connection and try again. Nothing was removed if this happened before the save.'); }
+      $('rdGo').disabled = false;
+    });
+    async function drawList(){
+      const all = (await rdFetchAll()).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12);
+      $('rdList').innerHTML = all.length ? all.map(r => `<div class="rd-item${r.undone ? ' undone' : ''}"><span class="rd-when">😴 ${esc(rdFmt(r.date))}</span>
+          <span class="rd-meta">${esc((r.courses || []).join(' + '))} · ${r.count || 0} homework removed${r.by ? ' · by ' + esc(r.by) : ''}${r.undone ? ' · undone' : ''}</span>
+          ${r.undone ? '' : `<button type="button" class="cd-act" data-undo="${esc(r.id)}">↩ Undo</button>`}</div>`).join('')
+        : '<div class="as-series">No rest days yet.</div>';
+      $('rdList').querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', ()=> undo(b.dataset.undo, b)));
+    }
+    async function undo(id, btn){
+      const r = await dbGet('rest_days', id); if(!r) return;
+      if(!confirm(`Undo the rest day on ${rdFmt(r.date)}? ${r.count || 0} homework will come back to the students.`)) return;
+      btn.disabled = true;
+      try{
+        const rows = (r.removed || []).filter(x => x && x.id);
+        for(let i = 0; i < rows.length; i += 100){
+          const { error } = await supabaseClient.from('homework').upsert(rows.slice(i, i + 100).map(x => ({ id: x.id, data: x.data })));
+          if(error) throw error;
+        }
+        await dbSet('rest_days', id, { ...r, undone: true, undoneAt: new Date().toISOString(), removed: [] });
+        invalidateDbCache('homework'); invalidateDbCache('rest_days');
+        hwIdx = await fetchHomeworkIndex(); preview(); drawList();
+        try{ if(typeof renderAdminHomework === 'function') renderAdminHomework(); }catch(e){}
+      }catch(e){ btn.disabled = false; alert('Could not undo — check your connection and try again.'); }
+    }
+  })();
+
+  /* ---------------- STUDENT: rest-day message ---------------- */
+  (function(){
+    async function restToday(){
+      if(!currentStudent) return null;
+      const today = rdDay(new Date());
+      try{
+        const rows = await dbGetAllByIdPrefix('rest_days', `rest-${today}`);
+        return rows.find(r => r && !r.undone && r.date === today && (r.courses || []).includes(currentStudent.course)) || null;
+      }catch(e){ return null; }
+    }
+    function banner(host){
+      if(!host || host.querySelector(':scope > .rd-banner')) return;
+      const b = document.createElement('div'); b.className = 'rd-banner';
+      b.innerHTML = `<span class="rd-ico">😴</span><div class="rd-t"><b>Rest day — no new homework today</b><span>Use today to revise: go over your mistakes and the topics you find hardest.</span></div>
+        <div class="rd-acts"><button type="button" class="btn btn-primary" data-go="tabMistakes">🧾 Revise my mistakes</button><button type="button" class="btn btn-ghost" data-go="tabSkills">🧠 Practise a skill</button></div>`;
+      b.querySelectorAll('[data-go]').forEach(x => x.addEventListener('click', ()=>{ const t = document.querySelector(`.dash-tab-btn[data-dashtab="${x.dataset.go}"]`); if(t) t.click(); }));
+      host.prepend(b);
+    }
+    async function show(){
+      const r = await restToday(); if(!r) return;
+      banner(document.getElementById('tabOverview')); banner(document.getElementById('tabHw'));
+    }
+    const oo = renderOverview; renderOverview = async function(){ const x = await oo.apply(this, arguments); try{ await show(); }catch(e){} return x; };
+    const oh = renderStudentHomework; renderStudentHomework = async function(){ const x = await oh.apply(this, arguments); try{ await show(); }catch(e){} return x; };
+  })();
+</script>
+
 </body>
 </html>
