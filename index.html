@@ -34715,8 +34715,15 @@ function scWire(){
      ===================================================================== */
   async function archiveStudentData(username, course){
     if(!username || !storageAvailable()) return 0;
-    const { data, error } = await supabaseClient.rpc('archive_student_data', { p_username: String(username).trim(), p_course: course || null });
-    if(error) throw error;
+    // One kind of record at a time, so each step stays well inside the
+    // database's time limit even for students with thousands of records.
+    let data = 0;
+    for(const t of ['homework','attempts','mistakes','sessions','asks','payments']){
+      let res = await supabaseClient.rpc('archive_student_data', { p_username: String(username).trim(), p_course: course || null, p_table: t });
+      if(res.error) res = await supabaseClient.rpc('archive_student_data', { p_username: String(username).trim(), p_course: course || null, p_table: t });
+      if(res.error) throw res.error;
+      data += res.data || 0;
+    }
     // This device may have the old student's pages cached too.
     try{
       const u = String(username).trim().toLowerCase();
