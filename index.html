@@ -6180,18 +6180,22 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <input type="text" id="regUsername" placeholder="Choose a username" required autocomplete="username">
       <input type="password" id="regPassword" placeholder="Choose a password" required autocomplete="new-password">
       <select id="regGrade" required>
-        <option value="" disabled selected>Grade / level</option>
-        <option>Grade 9</option>
-        <option>Grade 10</option>
-        <option>Grade 11</option>
-        <option>Grade 12</option>
-        <option>University</option>
-        <option>Professional</option>
+        <option value="" disabled selected>Grade</option>
+        <option value="Grade 10">Grade 10</option>
+        <option value="Grade 11">Grade 11</option>
+        <option value="Grade 12">Grade 12</option>
       </select>
       <select id="regCourse" required>
         <option value="" disabled selected>Course</option>
-        <option>Not sure yet</option>
       </select>
+      <div class="reg-prev" id="regPrev">
+        <span class="reg-prev-q">Have you taken the EST before?</span>
+        <div class="reg-prev-opts" role="radiogroup" aria-label="Have you taken the EST before?">
+          <label><input type="radio" name="regPrevAttempt" value="first"> First attempt</label>
+          <label><input type="radio" name="regPrevAttempt" value="before"> Yes, I took it</label>
+        </div>
+        <input type="number" id="regPrevScore" inputmode="numeric" min="200" max="800" placeholder="Your last EST Math score, out of 800 (e.g. 620)" hidden>
+      </div>
       <input type="text" id="regStudentNumber" placeholder="Student number" required>
       <div class="phone-input-group">
         <span class="phone-prefix">+20</span>
@@ -12489,6 +12493,9 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     if(!storageAvailable()) return { ok:false, reason:'nostorage' };
     const existing = await getStudent(data.username);
     if(existing) return { ok:false, reason:'taken' };
+    // A new account must start clean: anything still saved under this
+    // username belongs to an old, deleted account — move it aside first.
+    await archiveStudentData(data.username);
     const passwordHash = await hashPassword(data.password);
     const record = {
       username: data.username.trim(),
@@ -12497,6 +12504,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       course: data.course,
       studentNumber: data.studentNumber,
       parentNumber: data.parentNumber,
+      firstAttempt: data.firstAttempt === true,
+      previousScore: typeof data.previousScore === 'number' ? data.previousScore : null,
       status: 'pending',
       parentViewToken: generateRandomToken(),
       ts: new Date().toISOString()
@@ -14383,8 +14392,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     if(courses.length === 0) return;
     const current = sel.value;
     sel.innerHTML = '<option value="" disabled selected>Course</option>' +
-      courses.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('') +
-      '<option>Not sure yet</option>';
+      courses.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
     if(current && Array.from(sel.options).some(o => o.value === current)) sel.value = current;
   }
   populateRegisterCourseOptions();
@@ -22102,6 +22110,14 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       errEl.classList.add('show');
       return;
     }
+    const prevPick = (registerForm.querySelector('input[name="regPrevAttempt"]:checked') || {}).value;
+    if(!prevPick){ errEl.textContent = 'Tell us if this is your first EST attempt, or your last score.'; errEl.classList.add('show'); return; }
+    if(prevPick === 'first'){ data.firstAttempt = true; data.previousScore = null; }
+    else {
+      const sc = parseInt(document.getElementById('regPrevScore').value, 10);
+      if(isNaN(sc) || sc < 200 || sc > 800){ errEl.textContent = 'Enter your last EST Math score (a number between 200 and 800).'; errEl.classList.add('show'); return; }
+      data.firstAttempt = false; data.previousScore = sc;
+    }
 
     const btn = document.getElementById('registerSubmitBtn');
     btn.disabled = true; btn.textContent = 'Creating account…';
@@ -24444,7 +24460,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
            <span style="display:block; color:var(--muted); font-size:0.72rem; margin-top:2px;">${distinctIps.length || 1} network${(distinctIps.length || 1) === 1 ? '' : 's'}</span>`;
       tr.innerHTML = `
         <td>${esc(s.username)}</td>
-        <td>${esc(s.grade)}</td>
+        <td>${esc(s.grade)}${s.firstAttempt ? '<div class="reg-prev-tag">1st EST attempt</div>' : typeof s.previousScore === 'number' ? `<div class="reg-prev-tag">Last EST Math: <b>${s.previousScore}</b>/800</div>` : ''}</td>
         <td>${esc(s.course)}</td>
         <td>${esc(s.studentNumber)}</td>
         <td>${esc(s.parentNumber)}</td>
@@ -24602,8 +24618,11 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       const histBtn = tr.querySelector('.history-btn');
       if(histBtn) histBtn.addEventListener('click', ()=> openStudentHistory(s.username));
       tr.querySelector('.delete-student-btn')?.addEventListener('click', async ()=>{
-        if(!confirm(`Remove student account "${s.username}"?`)) return;
+        if(!confirm(`Remove student account "${s.username}"?\n\nTheir homework, exams, mistakes, sessions and payments are moved aside (kept for your records), so if someone registers this username later they start with a clean account.`)) return;
+        try{ await archiveStudentData(s.username, s.course); }
+        catch(e){ alert('Could not clear this student\'s data — check your connection and try again. The account was not deleted.'); return; }
         await deleteStudentAccount(s.username);
+        ['homework','attempts','mistakes','sessions','asks','payments'].forEach(invalidateDbCache);
         await renderAdminStudents();
       });
       tbody.appendChild(tr);
@@ -24620,8 +24639,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     const students = await fetchStudentsForCurrentAdmin();
     if(students.length === 0) return;
     const rows = [
-      ['username','grade','course','student_number','parent_number','status','registered_at'],
-      ...students.map(s => [s.username, s.grade, s.course, s.studentNumber, s.parentNumber, s.status || 'pending', s.ts])
+      ['username','grade','course','student_number','parent_number','last_est_math_score','status','registered_at'],
+      ...students.map(s => [s.username, s.grade, s.course, s.studentNumber, s.parentNumber, s.firstAttempt ? 'first attempt' : (s.previousScore ?? ''), s.status || 'pending', s.ts])
     ];
     const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
     const blob = new Blob([csv], {type:'text/csv'});
@@ -30791,7 +30810,7 @@ function scWire(){
       $('accErr').textContent = '';
       $('accNote').value = '';
       $('accPaid').value = ''; $('accRemaining').value = '';
-      $('accSub').textContent = `${s.username}${s.course ? ' · ' + s.course : ''}`;
+      $('accSub').textContent = `${s.username}${s.course ? ' · ' + s.course : ''}${s.firstAttempt ? ' · 1st EST attempt' : typeof s.previousScore === 'number' ? ' · last EST Math ' + s.previousScore + '/800' : ''}`;
       $('acceptStudentModal').classList.add('open');
       try{
         const [payments, courses] = await Promise.all([fetchAllPayments(), fetchAllCourses()]);
@@ -30877,7 +30896,7 @@ function scWire(){
       const GENERAL = 'General (all courses)';
       const courseOf = {}; students.forEach(s => { courseOf[(s.username || '').trim().toLowerCase()] = s.course || 'No course'; });
       const income = payments.filter(p => !p._index && !p._settings && p.status === 'confirmed' && typeof p.amount === 'number')
-        .map(p => ({ amount: p.amount, month: monthOf(p.date || p.ts), course: courseOf[(p.username || '').trim().toLowerCase()] || 'Unknown / deleted student' }));
+        .map(p => ({ amount: p.amount, month: monthOf(p.date || p.ts), course: courseOf[(p.username || '').trim().toLowerCase()] || p.course || 'Unknown / deleted student' }));
       const salaries = expenses.map(e => ({ ...e, course: e.course || GENERAL, month: monthOf(e.date) }));
 
       // still owed, per course
@@ -34512,6 +34531,7 @@ function scWire(){
   .rd-top .rd-t{ flex:1; min-width:200px; }
   .rd-top .rd-t b{ display:block; font-size:1rem; }
   .rd-top .rd-t span{ font-size:0.82rem; color:var(--muted); }
+  .rd-panel[hidden]{ display:none !important; }
   .rd-panel{ margin-top:14px; display:flex; flex-direction:column; gap:12px; border-top:1px solid var(--line); padding-top:14px; }
   .rd-row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   .rd-row input[type=date]{ max-width:200px; }
@@ -34569,7 +34589,7 @@ function scWire(){
     $('rdDate').value = rdDay(new Date());
     $('rdOpen').addEventListener('click', async ()=>{
       const p = $('rdPanel'); p.hidden = !p.hidden; $('rdOpen').textContent = p.hidden ? 'Plan a rest day' : 'Close';
-      if(!p.hidden) await load();
+      if(!p.hidden){ try{ await load(); }catch(e){ $('rdPrev').textContent = 'Could not load the courses — check your connection and press Close, then Plan a rest day again.'; } }
     });
     $('rdDate').addEventListener('change', preview);
     async function load(){
@@ -34674,5 +34694,45 @@ function scWire(){
   })();
 </script>
 
+
+<style>
+  .reg-prev{ display:flex; flex-direction:column; gap:8px; border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .reg-prev-q{ font-size:0.86rem; font-weight:600; }
+  .reg-prev-opts{ display:flex; gap:8px; flex-wrap:wrap; }
+  .reg-prev-opts label{ flex:1 1 130px; display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:10px; padding:9px 12px; cursor:pointer; font-size:0.88rem; }
+  .reg-prev-opts label:has(input:checked){ border-color:var(--signal); background:var(--accent-wash); }
+  .reg-prev-opts input{ width:auto; margin:0; accent-color:var(--signal); }
+  .reg-prev-tag{ font-size:0.74rem; color:var(--muted); margin-top:2px; white-space:nowrap; }
+</style>
+<script>
+  /* =====================================================================
+     CLEAN START FOR REUSED USERNAMES
+     archiveStudentData moves everything saved under a username (homework,
+     exams, mistakes, sessions, questions, payments) aside, renaming it to
+     "deleted:<name>:<time>". Runs when an account is deleted, and again
+     when someone registers a username, so a new student never sees an old
+     student's work. Nothing is destroyed — it is kept for your records.
+     ===================================================================== */
+  async function archiveStudentData(username, course){
+    if(!username || !storageAvailable()) return 0;
+    const { data, error } = await supabaseClient.rpc('archive_student_data', { p_username: String(username).trim(), p_course: course || null });
+    if(error) throw error;
+    // This device may have the old student's pages cached too.
+    try{
+      const u = String(username).trim().toLowerCase();
+      Object.keys(localStorage).forEach(k => { if(k.toLowerCase().includes(u)) localStorage.removeItem(k); });
+    }catch(e){}
+    ['homework','attempts','mistakes','sessions','asks','payments'].forEach(c => { try{ invalidateDbCache(c); }catch(e){} });
+    return data || 0;
+  }
+  (function(){
+    const box = document.getElementById('regPrev'); if(!box) return;
+    const score = document.getElementById('regPrevScore');
+    box.querySelectorAll('input[name="regPrevAttempt"]').forEach(r => r.addEventListener('change', ()=>{
+      score.hidden = r.value !== 'before' || !r.checked;
+      if(!score.hidden) score.focus(); else score.value = '';
+    }));
+  })();
+</script>
 </body>
 </html>
