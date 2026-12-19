@@ -24471,7 +24471,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           ${!isAssistant ? `<button class="student-action-btn accept-btn" ${status==='approved' ? 'disabled' : ''}>Accept</button>` : ''}
           ${!isAssistant ? `<button class="student-action-btn decline-btn" ${status==='declined' ? 'disabled' : ''}>Decline</button>` : ''}
           <button class="student-action-btn analysis-btn">Analysis</button>
-          ${currentAdminRole === 'admin' ? `<button class="student-action-btn history-btn" title="Everything this student has done since joining, and their expected score">📜 Full history</button>` : ''}
+          <button class="student-action-btn history-btn" title="Everything this student has done since joining, and their expected score">📜 Full history</button>
           ${!isAssistant ? `<button class="student-action-btn lesson-credits-btn" title="Give this student lesson-recording views">🎬 ${typeof s.lessonViewCredits === 'number' ? `${Math.max(0, s.lessonViewCredits - (s.lessonViewsUsed || 0))}/${s.lessonViewCredits} views` : 'Views: ∞'}</button>` : ''}
           ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="student-action-btn" style="color:var(--success);border-color:var(--success);text-decoration:none;display:inline-block;">WhatsApp</a>` : ''}
           ${!isAssistant ? `<button class="student-action-btn exam-date-btn" title="Only if this student sits a different date from the rest of their course">📅 ${s.examDate ? new Date(s.examDate + 'T00:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'}) : 'Exam date'}</button>` : ''}
@@ -25728,6 +25728,7 @@ $$);`;
       <button type="button" class="cd-act" data-act="remind" data-u="${esc(u)}" title="Send a reminder">🔔 Remind</button>
       <button type="button" class="cd-act" data-act="call" data-u="${esc(u)}" title="Log a parent call">📞 Call</button>
       <button type="button" class="cd-act" data-act="details" data-u="${esc(u)}" title="Full progress">📈 Details</button>
+      <button type="button" class="cd-act" data-act="history" data-u="${esc(u)}" title="Everything this student has done since joining">📜 History</button>
     </div>`;
   }
   function cdWireActions(root){
@@ -25738,6 +25739,7 @@ $$);`;
       else if(b.dataset.act === 'remind') cdOpenRemind(m);
       else if(b.dataset.act === 'call') cdOpenCall(m.st);
       else if(b.dataset.act === 'details') openStudentAnalysis(m.st.username);
+      else if(b.dataset.act === 'history' && window.openStudentHistory) openStudentHistory(m.st.username);
     }));
   }
   function cdOpenPlan(st){
@@ -31278,7 +31280,7 @@ function scWire(){
 </script>
 
 <style>
-  /* ---------------- STUDENT FULL HISTORY (main admin) ---------------- */
+  /* ---------------- STUDENT FULL HISTORY (admin + assistants; payments for the main admin only) ---------------- */
   #studentHistoryModal .modal-box{ max-width:980px; width:100%; max-height:92vh; overflow-y:auto; }
   .sh-sub{ color:var(--muted); font-size:0.86rem; margin:-4px 0 16px; }
   .sh-cards{ display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:18px; }
@@ -31325,7 +31327,10 @@ function scWire(){
     const $ = id => document.getElementById(id);
     let events = [], filter = 'all', newestFirst = false;
 
-    const F = [['all', 'All'], ['hw', '📚 Homework'], ['exam', '📝 Exams & quizzes'], ['session', '🎓 Sessions'], ['video', '🎬 Videos'], ['pay', '💳 Payments']];
+    const F_ALL = [['all', 'All'], ['hw', '📚 Homework'], ['exam', '📝 Exams & quizzes'], ['session', '🎓 Sessions'], ['video', '🎬 Videos'], ['pay', '💳 Payments']];
+    let F = F_ALL;
+    // Payments are for the main admin only — assistants see everything else.
+    const canSeePayments = ()=> currentAdminRole === 'admin' && !currentAssistantAccount;
     const norm = t => String(t || '').trim().toLowerCase();
     const cls = pct => pct == null ? '' : (pct >= 75 ? 'sh-good' : pct >= 50 ? 'sh-mid' : 'sh-bad');
     const dLabel = d => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -31357,6 +31362,8 @@ function scWire(){
 
     window.openStudentHistory = async function(username){
       events = []; filter = 'all'; newestFirst = false;
+      const withPay = canSeePayments();
+      F = withPay ? F_ALL : F_ALL.filter(f => f[0] !== 'pay');
       $('shTitle').textContent = `📜 ${username} — full history`;
       $('shSub').textContent = '';
       $('shCards').innerHTML = '<div class="admin-empty">Loading everything…</div>';
@@ -31366,7 +31373,7 @@ function scWire(){
       const u = norm(username);
       const [student, courses, hwIdx, attIdx, sessions, payments] = await Promise.all([
         getStudent(username), fetchAllCourses(), fetchHomeworkIndex(), fetchAttemptsIndex(), fetchAllSessions(),
-        fetchAllPayments().catch(() => [])
+        withPay ? fetchAllPayments().catch(() => []) : Promise.resolve([])
       ]);
       if(!student){ $('shCards').innerHTML = '<div class="admin-empty">Could not load this student.</div>'; return; }
 
@@ -31467,7 +31474,7 @@ function scWire(){
       const came = marked.filter(x => ['present', 'late'].includes(x.coordAttendance.status));
       const videoMin = Math.round(Object.values(student.recordingStats || {}).reduce((s, st) => s + (st && st.seconds || 0), 0) / 60);
       const courseFee = (courses.find(c => c.name === student.course) || {}).fee;
-      const pay = summarizePaymentsForStudent(payments, username, typeof student.fee === 'number' ? student.fee : courseFee);
+      const pay = withPay ? summarizePaymentsForStudent(payments, username, typeof student.fee === 'number' ? student.fee : courseFee) : null;
 
       $('shCards').innerHTML = `
         <div class="sh-card big"><span>Expected score</span><b>${esc(expTitle)}</b><small>${esc(expSub)}</small></div>
@@ -31475,7 +31482,7 @@ function scWire(){
         <div class="sh-card"><span>Exams & quizzes</span><b>${myAtt.length}</b><small>${attAvg != null ? `average ${attAvg}%` : 'none yet'}</small></div>
         <div class="sh-card"><span>Attendance</span><b>${marked.length ? `${came.length} / ${marked.length}` : '—'}</b><small>${marked.length ? `${Math.round(came.length / marked.length * 100)}% of marked sessions` : 'nothing marked yet'}</small></div>
         <div class="sh-card"><span>Videos watched</span><b>${videoMin} min</b><small>${Object.keys(student.recordingStats || {}).length} recording${Object.keys(student.recordingStats || {}).length === 1 ? '' : 's'}</small></div>
-        <div class="sh-card"><span>Payments</span><b>${Math.round(pay.paid || 0).toLocaleString()} EGP</b><small>${pay.owed == null ? 'no fee set' : pay.owed > 0 ? `${Math.round(pay.owed).toLocaleString()} EGP still owed` : 'nothing owed'}</small></div>`;
+        ${pay ? `<div class="sh-card"><span>Payments</span><b>${Math.round(pay.paid || 0).toLocaleString()} EGP</b><small>${pay.owed == null ? 'no fee set' : pay.owed > 0 ? `${Math.round(pay.owed).toLocaleString()} EGP still owed` : 'nothing owed'}</small></div>` : ''}`;
 
       render();
     };
