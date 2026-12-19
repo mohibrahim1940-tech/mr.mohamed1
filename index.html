@@ -33088,10 +33088,29 @@ function scWire(){
   .ep-tool{ background:var(--panel-2); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:6px 12px; font:inherit; font-size:0.82rem; cursor:pointer; }
   .ep-tool:hover, .ep-tool.on{ border-color:var(--signal); color:var(--signal); }
   .ep-pad{ position:fixed; inset:0; z-index:940; display:flex; flex-direction:column; }
-  .ep-pad canvas{ flex:1; touch-action:none; cursor:crosshair; background:rgba(10,12,24,.25); }
-  .ep-padbar{ display:flex; gap:8px; justify-content:center; padding:10px 10px calc(10px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); flex-wrap:wrap; }
-  .ep-padbar .ep-tool{ padding:8px 14px; }
-  .ep-padhint{ position:absolute; top:12px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:0.8rem; color:var(--muted); pointer-events:none; white-space:nowrap; }
+  .ep-pad-area{ position:relative; flex:1; min-height:0; background:rgba(10,12,24,.25); }
+  .ep-pad-area canvas{ position:absolute; inset:0; touch-action:none; }
+  .ep-pad-live{ cursor:crosshair; }
+  .ep-pad-area[data-tool=erase] .ep-pad-live{ cursor:cell; }
+  .ep-padbar{ display:flex; gap:10px; justify-content:center; align-items:center; padding:10px 10px calc(10px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); flex-wrap:wrap; }
+  .ep-pad-grp{ display:flex; gap:6px; align-items:center; }
+  .ep-pad-grp + .ep-pad-grp{ padding-left:10px; border-left:1px solid var(--line); }
+  .ep-padbar .ep-tool{ padding:8px 12px; }
+  .ep-padbar .ep-tool:disabled{ opacity:.35; cursor:default; }
+  .ep-pad-done{ border-color:var(--signal) !important; color:var(--signal) !important; font-weight:700; }
+  .ep-sw{ width:28px; height:28px; border-radius:50%; border:2px solid var(--line); background:var(--sw); cursor:pointer; padding:0; }
+  .ep-sw.on{ box-shadow:0 0 0 2px var(--panel), 0 0 0 4px var(--sw); border-color:transparent; }
+  .ep-sz{ width:34px; height:34px; border-radius:10px; border:1px solid var(--line); background:none; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+  .ep-sz i{ display:block; border-radius:50%; background:var(--text); }
+  .ep-sz.on{ border-color:var(--signal); background:var(--accent-wash); }
+  .ep-padhint{ position:absolute; top:12px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:0.8rem; color:var(--muted); pointer-events:none; white-space:nowrap; z-index:1; }
+  @media (max-width:640px){
+    .ep-padbar{ gap:8px; }
+    .ep-pad-grp + .ep-pad-grp{ padding-left:0; border-left:none; }
+    .ep-pad-tools .ep-tool span{ display:none; }
+    .ep-padbar .ep-tool{ padding:8px 11px; }
+    .ep-padhint{ white-space:normal; width:max-content; max-width:88%; text-align:center; }
+  }
   .ep-ov{ position:fixed; inset:0; z-index:950; background:rgba(5,8,20,.7); display:flex; align-items:center; justify-content:center; padding:14px; }
   .ep-sheet{ background:var(--panel); border:1px solid var(--line); border-radius:20px; width:min(640px,100%); max-height:90vh; overflow-y:auto; padding:20px 22px; position:relative; }
   .ep-sheet h3{ margin:0 0 4px; font-size:1.1rem; padding-right:44px; }
@@ -33222,38 +33241,151 @@ function scWire(){
       return { ov, close };
     }
     // ✏️ Scratch pad — write on top of the question; each question keeps its own notes.
+    // Strokes are kept as points (not a picture), so they stay sharp, can be
+    // undone, and keep their shape when the screen turns or resizes.
     const pads = {};
+    const PAD_COLORS = [['#ff8a3d', 'Orange'], ['#3b9bff', 'Blue'], ['#ff4d6d', 'Red'], ['#22c58b', 'Green'], ['#b07cff', 'Purple'], ['__ink', 'Black / white']];
+    const PAD_SIZES = [[2, 'Thin'], [4, 'Medium'], [8, 'Thick']];
+    let padPrefs = { color: '#ff8a3d', size: 4, tool: 'pen' };
+    try{ padPrefs = { ...padPrefs, ...JSON.parse(localStorage.getItem('mi-pad-prefs') || '{}') }; }catch(e){}
     function showPad(){
       const idx = T ? T.idx : 0;
+      const strokes = Array.isArray(pads[idx]) ? pads[idx] : [];
+      const redo = [];
       const wrap = document.createElement('div'); wrap.className = 'ep-pad';
-      wrap.innerHTML = `<canvas></canvas><div class="ep-padhint">✏️ Write with your finger or mouse — the question is underneath</div>
-        <div class="ep-padbar"><button type="button" class="ep-tool on" data-m="pen">✏️ Pen</button><button type="button" class="ep-tool" data-m="erase">🧽 Eraser</button><button type="button" class="ep-tool" data-m="clear">🗑 Clear</button><button type="button" class="ep-tool" data-m="done" style="border-color:var(--signal);color:var(--signal)">✓ Done</button></div>`;
+      wrap.innerHTML = `<div class="ep-pad-area"><canvas class="ep-pad-base"></canvas><canvas class="ep-pad-live"></canvas></div>
+        <div class="ep-padhint">✏️ Write with your finger, pen or mouse — the question is underneath</div>
+        <div class="ep-padbar">
+          <div class="ep-pad-grp ep-pad-tools" role="group" aria-label="Tool">
+            <button type="button" class="ep-tool" data-t="pen" title="Pen">✏️<span> Pen</span></button>
+            <button type="button" class="ep-tool" data-t="hl" title="Highlighter">🖍<span> Highlight</span></button>
+            <button type="button" class="ep-tool" data-t="line" title="Straight line">📏<span> Line</span></button>
+            <button type="button" class="ep-tool" data-t="erase" title="Eraser">🧽<span> Eraser</span></button>
+          </div>
+          <div class="ep-pad-grp ep-pad-colors" role="group" aria-label="Colour">${PAD_COLORS.map(([c, n]) => `<button type="button" class="ep-sw" data-c="${c}" title="${n}" aria-label="${n}" style="--sw:${c === '__ink' ? 'var(--text)' : c}"></button>`).join('')}</div>
+          <div class="ep-pad-grp ep-pad-sizes" role="group" aria-label="Size">${PAD_SIZES.map(([s, n]) => `<button type="button" class="ep-sz" data-s="${s}" title="${n}" aria-label="${n}"><i style="width:${s + 4}px;height:${s + 4}px"></i></button>`).join('')}</div>
+          <div class="ep-pad-grp">
+            <button type="button" class="ep-tool" data-a="undo" title="Undo (Ctrl+Z)">↶</button>
+            <button type="button" class="ep-tool" data-a="redo" title="Redo (Ctrl+Y)">↷</button>
+            <button type="button" class="ep-tool" data-a="clear" title="Clear all">🗑</button>
+            <button type="button" class="ep-tool ep-pad-done" data-a="done">✓ Done</button>
+          </div>
+        </div>`;
       modal.appendChild(wrap);
-      const cv = wrap.querySelector('canvas'), ctx = cv.getContext('2d');
-      const r0 = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-      cv.width = r0.width * dpr; cv.height = r0.height * dpr; ctx.scale(dpr, dpr); ctx.lineCap = ctx.lineJoin = 'round';
-      if(pads[idx]){ const im = new Image(); im.onload = ()=> ctx.drawImage(im, 0, 0, r0.width, r0.height); im.src = pads[idx]; }
-      let mode = 'pen', down = false, last = null, drawn = !!pads[idx];
-      const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-      cv.addEventListener('pointerdown', e => { down = true; last = pos(e); cv.setPointerCapture(e.pointerId); const h = wrap.querySelector('.ep-padhint'); if(h) h.remove(); });
-      cv.addEventListener('pointermove', e => {
-        if(!down) return; const pt = pos(e);
-        ctx.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over';
-        ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = mode === 'erase' ? 26 : 3;
-        ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(pt[0], pt[1]); ctx.stroke(); last = pt; drawn = true;
-      });
-      ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, ()=>{ down = false; }));
-      wrap.querySelector('.ep-padbar').addEventListener('click', e => {
-        const b = e.target.closest('[data-m]'); if(!b) return;
-        if(b.dataset.m === 'clear'){ ctx.clearRect(0, 0, cv.width, cv.height); drawn = false; return; }
-        if(b.dataset.m === 'done'){
-          if(drawn) pads[idx] = cv.toDataURL(); else delete pads[idx];
-          wrap.remove();
-          const pb = player.querySelector('.ep-padbtn'); if(pb) pb.textContent = '✏️ Scratch pad' + (pads[idx] ? ' •' : '');
-          return;
+      const area = wrap.querySelector('.ep-pad-area');
+      const base = wrap.querySelector('.ep-pad-base'), live = wrap.querySelector('.ep-pad-live');
+      const bx = base.getContext('2d'), lx = live.getContext('2d');
+      let W = 0, H = 0;
+      const inkColor = ()=> getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#ffffff';
+      const colorOf = s => s.color === '__ink' ? inkColor() : s.color;
+      function fit(){
+        const r = area.getBoundingClientRect(), dpr = Math.max(1, window.devicePixelRatio || 1);
+        W = r.width; H = r.height;
+        [base, live].forEach(c => { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.width = W + 'px'; c.style.height = H + 'px'; c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0); });
+        redraw();
+      }
+      function paint(ctx, s){
+        const pts = s.pts;
+        if(!pts.length) return;
+        ctx.save();
+        ctx.lineCap = s.tool === 'hl' ? 'butt' : 'round'; ctx.lineJoin = 'round';
+        ctx.globalCompositeOperation = s.tool === 'erase' ? 'destination-out' : (s.tool === 'hl' ? 'multiply' : 'source-over');
+        if(s.tool === 'hl'){ ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.42; }
+        ctx.strokeStyle = ctx.fillStyle = s.tool === 'erase' ? '#000' : colorOf(s);
+        const width = s.tool === 'erase' ? s.size * 5 + 12 : s.tool === 'hl' ? s.size * 4 + 8 : s.size;
+        if(pts.length === 1){
+          ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], width / 2, 0, Math.PI * 2); ctx.fill(); ctx.restore(); return;
         }
-        mode = b.dataset.m; wrap.querySelectorAll('[data-m=pen],[data-m=erase]').forEach(x => x.classList.toggle('on', x === b));
+        if(s.tool === 'line'){
+          ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]); ctx.stroke(); ctx.restore(); return;
+        }
+        // Smooth curve through the middle of each pair of points; with a stylus
+        // the line gets thicker when you press harder.
+        const pressured = s.pen && s.tool === 'pen';
+        if(!pressured){
+          ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+          for(let i = 1; i < pts.length - 1; i++){ const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my); }
+          const l = pts[pts.length - 1]; ctx.lineTo(l[0], l[1]); ctx.stroke();
+        } else {
+          let px = pts[0][0], py = pts[0][1];
+          for(let i = 1; i < pts.length; i++){
+            const nx = i < pts.length - 1 ? (pts[i][0] + pts[i + 1][0]) / 2 : pts[i][0], ny = i < pts.length - 1 ? (pts[i][1] + pts[i + 1][1]) / 2 : pts[i][1];
+            ctx.lineWidth = Math.max(1, width * (0.45 + pts[i][2] * 1.1));
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(pts[i][0], pts[i][1], nx, ny); ctx.stroke(); px = nx; py = ny;
+          }
+        }
+        ctx.restore();
+      }
+      function redraw(){ bx.clearRect(0, 0, W, H); strokes.forEach(s => paint(bx, s)); lx.clearRect(0, 0, W, H); syncBtns(); }
+      function syncBtns(){
+        wrap.querySelector('[data-a=undo]').disabled = !strokes.length;
+        wrap.querySelector('[data-a=redo]').disabled = !redo.length;
+        wrap.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === padPrefs.tool));
+        wrap.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === padPrefs.color));
+        wrap.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === padPrefs.size));
+        area.dataset.tool = padPrefs.tool;
+      }
+      // Drawing: every point the screen reports (not just one per frame), and a
+      // finger resting on the screen is ignored while a stylus is in use.
+      let cur = null, penSeen = false;
+      const pt = (e) => { const r = live.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, e.pressure > 0 && e.pointerType === 'pen' ? e.pressure : 0.5]; };
+      live.addEventListener('pointerdown', e => {
+        if(e.pointerType === 'pen') penSeen = true;
+        if(penSeen && e.pointerType === 'touch') return;
+        if(cur) return;
+        e.preventDefault(); live.setPointerCapture(e.pointerId);
+        cur = { id: e.pointerId, tool: padPrefs.tool, color: padPrefs.color, size: padPrefs.size, pen: e.pointerType === 'pen', pts: [pt(e)] };
+        const h = wrap.querySelector('.ep-padhint'); if(h) h.remove();
+        lx.clearRect(0, 0, W, H); paint(cur.tool === 'erase' ? bx : lx, cur);
       });
+      live.addEventListener('pointermove', e => {
+        if(!cur || e.pointerId !== cur.id) return;
+        const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        for(const ev of (list.length ? list : [e])){
+          const p = pt(ev), q = cur.pts[cur.pts.length - 1];
+          if(cur.tool === 'line'){ cur.pts = [cur.pts[0], p]; continue; }
+          if(Math.hypot(p[0] - q[0], p[1] - q[1]) >= 0.75) cur.pts.push(p);
+        }
+        if(cur.tool === 'erase'){ redrawBaseWith(cur); }
+        else { lx.clearRect(0, 0, W, H); paint(lx, cur); }
+      });
+      // The eraser works on the finished drawing, so show its effect as you go.
+      function redrawBaseWith(s){ bx.clearRect(0, 0, W, H); strokes.forEach(x => paint(bx, x)); paint(bx, s); }
+      const finish = e => {
+        if(!cur || (e && e.pointerId !== cur.id)) return;
+        strokes.push(cur); redo.length = 0; cur = null; redraw();
+      };
+      live.addEventListener('pointerup', finish); live.addEventListener('pointercancel', finish);
+      const onKey = e => {
+        if(!wrap.isConnected){ document.removeEventListener('keydown', onKey, true); return; }
+        if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); e.stopPropagation(); act(e.shiftKey ? 'redo' : 'undo'); }
+        else if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y'){ e.preventDefault(); e.stopPropagation(); act('redo'); }
+        else if(e.key === 'Escape'){ e.stopPropagation(); act('done'); }
+        else if(!e.ctrlKey && !e.metaKey && /^[a-df]$/i.test(e.key)) e.stopPropagation(); // don't answer the question underneath
+      };
+      document.addEventListener('keydown', onKey, true);
+      function act(a){
+        if(a === 'undo' && strokes.length){ redo.push(strokes.pop()); redraw(); }
+        else if(a === 'redo' && redo.length){ strokes.push(redo.pop()); redraw(); }
+        else if(a === 'clear' && strokes.length){ if(confirm('Clear everything on the scratch pad for this question?')){ strokes.length = 0; redo.length = 0; redraw(); } }
+        else if(a === 'done'){
+          if(strokes.length) pads[idx] = strokes.slice(); else delete pads[idx];
+          window.removeEventListener('resize', fit); document.removeEventListener('keydown', onKey, true); wrap.remove();
+          const pb = player.querySelector('.ep-padbtn'); if(pb) pb.textContent = '✏️ Scratch pad' + (pads[idx] ? ' •' : '');
+        }
+      }
+      wrap.querySelector('.ep-padbar').addEventListener('click', e => {
+        const b = e.target.closest('button'); if(!b) return;
+        if(b.dataset.a) return act(b.dataset.a);
+        if(b.dataset.t) padPrefs.tool = b.dataset.t;
+        if(b.dataset.c){ padPrefs.color = b.dataset.c; if(padPrefs.tool === 'erase') padPrefs.tool = 'pen'; }
+        if(b.dataset.s) padPrefs.size = +b.dataset.s;
+        try{ localStorage.setItem('mi-pad-prefs', JSON.stringify(padPrefs)); }catch(e){}
+        syncBtns();
+      });
+      window.addEventListener('resize', fit);
+      if(strokes.length){ const h = wrap.querySelector('.ep-padhint'); if(h) h.remove(); }
+      fit();
     }
     // Review page before Submit: every question, answered / blank / flagged.
     let reviewOk = false;
