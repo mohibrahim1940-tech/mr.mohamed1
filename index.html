@@ -32905,7 +32905,7 @@ function scWire(){
     <div class="sf-label" id="sfLabel">Tap the stars to rate it</div>
     <textarea id="sfComment" maxlength="600" placeholder="Write a comment — what was good, what was hard, what should change?"></textarea>
     <div class="sf-hint" id="sfHint">Your feedback is required before you continue. Mr. Mohamed Ibrahim reads every comment.</div>
-    <button type="button" class="btn btn-primary" id="sfSend" disabled>Send feedback</button>
+    <button type="button" class="btn btn-primary" id="sfSend">Send feedback</button>
     <div class="sf-left" id="sfLeft"></div>
   </div>
 </div>
@@ -32941,10 +32941,21 @@ function scWire(){
       $('sfLabel').textContent = rating ? `${rating} / 5 — ${LABELS[rating]}` : 'Tap the stars to rate it';
       check();
     }
+    // The button stays pressable; pressing it says exactly what is missing,
+    // and a live note under the box shows how much more to write.
+    const MIN_COMMENT = 3;
     function check(){
       const c = $('sfComment').value.trim();
-      $('sfSend').disabled = busy || !rating || c.length < 5;
+      $('sfSend').disabled = busy;
+      const need = MIN_COMMENT - c.length;
+      if(!busy && !$('sfHint').classList.contains('err')){
+        $('sfHint').textContent = !rating ? 'Tap the stars first, then write a short comment.'
+          : need > 0 ? `Write a short comment (${need} more letter${need === 1 ? '' : 's'}).`
+          : 'Ready — press Send feedback.';
+      }
     }
+    const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(()=> rej(new Error('timeout')), ms))]);
+    let fails = 0;
     function show(){
       cur = queue[0];
       if(!cur){ $('sfOverlay').classList.remove('open'); document.body.style.overflow = ''; return; }
@@ -32969,33 +32980,44 @@ function scWire(){
     }
     window.checkSessionFeedback = checkFeedback;
 
-    $('sfStars').addEventListener('click', e => { const b = e.target.closest('.sf-star'); if(!b) return; rating = +b.dataset.k; stars(); });
+    $('sfStars').addEventListener('click', e => { const b = e.target.closest('.sf-star'); if(!b) return; rating = +b.dataset.k; $('sfHint').className = 'sf-hint'; stars(); });
     $('sfStars').addEventListener('keydown', e => {
       if(e.key === 'ArrowRight' || e.key === 'ArrowUp'){ rating = Math.min(5, rating + 1); stars(); $('sfStars').children[rating - 1].focus(); e.preventDefault(); }
       if(e.key === 'ArrowLeft' || e.key === 'ArrowDown'){ rating = Math.max(1, rating - 1); stars(); $('sfStars').children[rating - 1].focus(); e.preventDefault(); }
     });
-    $('sfComment').addEventListener('input', check);
+    $('sfComment').addEventListener('input', ()=>{ $('sfHint').className = 'sf-hint'; check(); });
     // No closing it: Escape and clicks outside do nothing.
     $('sfOverlay').addEventListener('keydown', e => { if(e.key === 'Escape') e.stopPropagation(); });
 
     $('sfSend').addEventListener('click', async ()=>{
       const comment = $('sfComment').value.trim();
       if(!rating){ $('sfHint').className = 'sf-hint err'; $('sfHint').textContent = 'Pick a number of stars.'; return; }
-      if(comment.length < 5){ $('sfHint').className = 'sf-hint err'; $('sfHint').textContent = 'Write a short comment (at least a few words).'; return; }
+      if(comment.length < MIN_COMMENT){ $('sfHint').className = 'sf-hint err'; $('sfHint').textContent = 'Write a short comment first — a few words is enough.'; $('sfComment').focus(); return; }
       busy = true; check(); $('sfSend').textContent = 'Sending…';
       try{
-        const fresh = await dbGet('sessions', cur.id);
+        // Never hang: give up after 15 seconds and let them press Send again.
+        const fresh = await withTimeout(dbGet('sessions', cur.id), 15000).catch(() => null);
         const rec = fresh || cur;
-        const ok = await dbSet('sessions', cur.id, { ...rec, feedback: { rating, comment, at: new Date().toISOString() } });
+        const ok = await withTimeout(dbSet('sessions', cur.id, { ...rec, feedback: { rating, comment, at: new Date().toISOString() } }), 15000);
         if(!ok) throw new Error('save');
+        fails = 0;
         invalidateDbCache('sessions');
         queue.shift();
         $('sfSend').textContent = 'Send feedback'; busy = false;
         if(queue.length) show();
         else { $('sfOverlay').classList.remove('open'); document.body.style.overflow = ''; cur = null; }
       }catch(e){
-        busy = false; $('sfSend').textContent = 'Send feedback'; check();
-        $('sfHint').className = 'sf-hint err'; $('sfHint').textContent = "Couldn't send — check your connection and try again.";
+        busy = false; $('sfSend').textContent = 'Send feedback'; fails++;
+        $('sfHint').className = 'sf-hint err';
+        $('sfHint').textContent = "Couldn't send — check your connection and press Send again.";
+        check();
+        // After two failed tries, let them continue; it will ask again next visit.
+        if(fails >= 2 && !$('sfLater')){
+          const later = document.createElement('button'); later.type = 'button'; later.id = 'sfLater'; later.className = 'btn btn-ghost'; later.style.marginTop = '8px';
+          later.textContent = 'Try again later';
+          later.addEventListener('click', ()=>{ $('sfOverlay').classList.remove('open'); document.body.style.overflow = ''; cur = null; later.remove(); fails = 0; });
+          $('sfSend').after(later);
+        }
       }
     });
 
