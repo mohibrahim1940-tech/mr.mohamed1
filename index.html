@@ -12758,6 +12758,14 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           };
         });
         entry.lastAt = new Date().toISOString();
+        try{
+          const m = String((w.frame && w.frame.src) || '').match(/embed\/([\w-]{6,})/);
+          if(m){
+            const lp = parseFloat(localStorage.getItem('rec-pos:' + m[1]));
+            entry.pos = entry.pos || {};
+            if(lp > 0) entry.pos[m[1]] = Math.floor(lp); else delete entry.pos[m[1]];
+          }
+        }catch(e){}
         stats[w.key] = entry;
         student.recordingStats = stats;
         await dbSet('students', studentKey(w.username), student);
@@ -18329,6 +18337,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
                   ? `<span style="color:var(--muted); font-size:0.84rem;">🎬 No views left (${used}/${limit})</span>`
                   : `<button type="button" class="btn btn-primary watch-recording-btn" data-session-id="${esc(sess.id)}" style="padding:8px 16px; font-size:0.84rem;">🎬 Watch recording${limit !== null ? ` (${limit - used} left)` : ''}</button>`)
               : ''}
+            ${sess.catchUp ? `<span class="ss-catchup">📼 Added when you joined the course — watch the recording to catch up</span>` : ''}
             ${(() => { const L = sessionPdfList(sess); return L.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:8px 16px; font-size:0.84rem; text-decoration:none;">📄 ${esc(L.length === 1 && p.name === 'Session notes' ? 'Session notes (PDF)' : p.name)}</a>`).join(''); })()}
           </div>
         </div>
@@ -18597,6 +18606,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     document.getElementById('recordingPartTabs').innerHTML = '';
     document.getElementById('recordingPartTabs').style.display = 'none';
     document.getElementById('recordingModal').classList.remove('open');
+    if(window.checkSessionFeedback) setTimeout(()=> window.checkSessionFeedback(), 800);
   });
 
 
@@ -31080,6 +31090,22 @@ function scWire(){
     let active = false, vid = null, dur = 0, cur = 0, curAt = 0, rate = 1, state = -1;
     let started = false, lastGood = 0, resumeAt = null, recovering = 0, lastSave = 0, dragging = false;
     let hello = null, tick = null, heard = false;
+    // Keeping long recordings going: who paused it, when the player last
+    // moved forward, and the screen kept awake while it plays.
+    let userPaused = false, autoResumes = [], lastMoveAt = 0, lastMovePos = -1, curUrl = null, lastHardReload = 0, watchdog = null, wakeLock = null;
+    async function wakeOn(){ try{ if('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible'){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', ()=>{ wakeLock = null; }); } }catch(e){} }
+    function wakeOff(){ try{ if(wakeLock) wakeLock.release(); }catch(e){} wakeLock = null; }
+    document.addEventListener('visibilitychange', ()=>{ if(active && state === 1 && document.visibilityState === 'visible') wakeOn(); });
+    function hardReload(){
+      if(!active || !curUrl || Date.now() - lastHardReload < 60000) return;
+      lastHardReload = Date.now();
+      const to = Math.floor(lastGood);
+      showNotice('Reconnecting the video…', 4000);
+      resumeAt = to > 5 ? to : null;
+      frame.src = trackableEmbedUrl(curUrl) + (to > 5 ? `&start=${to}` : '') + '&autoplay=1';
+      lastMoveAt = Date.now();
+      startTalking();
+    }
 
     const fmt = s => {
       s = Math.max(0, Math.floor(s || 0));
@@ -31143,7 +31169,10 @@ function scWire(){
       if(data.event === 'onStateChange' && typeof info === 'number') newState = info;
       if(info && typeof info === 'object'){
         if(typeof info.duration === 'number' && info.duration > 0) dur = info.duration;
-        if(typeof info.currentTime === 'number'){ cur = info.currentTime; curAt = Date.now(); }
+        if(typeof info.currentTime === 'number'){
+          cur = info.currentTime; curAt = Date.now();
+          if(Math.abs(cur - lastMovePos) > 0.2){ lastMovePos = cur; lastMoveAt = Date.now(); }
+        }
         if(typeof info.playbackRate === 'number' && info.playbackRate > 0) rate = info.playbackRate;
         if(typeof info.playerState === 'number') newState = info.playerState;
       }
@@ -31157,7 +31186,7 @@ function scWire(){
       if(prev === 1) { cur = now(); curAt = Date.now(); }
       state = s;
       if(s === 1){
-        curAt = Date.now();
+        curAt = Date.now(); userPaused = false; lastMoveAt = Date.now(); wakeOn();
         if(!started){ started = true; wrap.classList.add('yt-started'); }
         if(resumeAt !== null){
           const to = resumeAt; resumeAt = null;
@@ -31166,7 +31195,17 @@ function scWire(){
         const r = parseFloat($('ytRate').value) || 1;
         if(r !== 1) send('setPlaybackRate', [r]);
       } else if(s === 2){
-        savePos(lastGood);
+        savePos(lastGood); wakeOff();
+        // Paused, but not by the student (YouTube's own "still watching?" pause,
+        // a dropped connection…): carry on by itself, a few times at most.
+        if(!userPaused && started && document.visibilityState === 'visible'){
+          const nowMs = Date.now();
+          autoResumes = autoResumes.filter(t => nowMs - t < 10 * 60000);
+          if(autoResumes.length < 3){
+            autoResumes.push(nowMs);
+            setTimeout(()=>{ if(active && state === 2 && !userPaused){ showNotice('The video paused by itself — continuing…', 3000); send('playVideo'); } }, 1200);
+          } else showNotice('The video paused — press ▶ to continue.', 6000);
+        }
       } else if(s === 0){
         // A real ending: forget the saved place. An "ending" halfway through
         // is the player dropping -- go straight back to where they were.
@@ -31207,11 +31246,21 @@ function scWire(){
         return;
       }
       note.style.display = 'none';
-      vid = id; active = true;
+      vid = id; active = true; curUrl = url;
+      // Stuck while "playing" (frozen picture, nothing moving for 30 seconds)?
+      // Reload the video at the same minute.
+      clearInterval(watchdog);
+      watchdog = setInterval(()=>{
+        if(!active || userPaused || document.visibilityState !== 'visible') return;
+        if((state === 1 || state === 3) && lastMoveAt && Date.now() - lastMoveAt > 30000) hardReload();
+      }, 5000);
       wrap.classList.add('yt-mode');
       wrap.classList.remove('yt-started');
       seek.value = '0'; seek.disabled = true; timeEl.textContent = '0:00 / --:--';
-      const saved = savedPos();
+      let saved = savedPos();
+      // Watched on another phone or computer? Continue from there too.
+      const server = (window.__recServerPos || {})[id];
+      if(saved <= 20 && server > 20) saved = server;
       if(saved > 20){
         resumeAt = saved;
         showNotice(`Continues from ${fmt(saved)} <button type="button" id="ytFromStart">Start over</button>`, 9000);
@@ -31223,6 +31272,7 @@ function scWire(){
     };
 
     function stop(){
+      clearInterval(watchdog); watchdog = null; wakeOff(); userPaused = false; autoResumes = []; lastMovePos = -1; lastMoveAt = 0;
       if(active && lastGood > 0) savePos(lastGood);
       clearInterval(hello); clearInterval(tick); hello = tick = null;
       active = false; vid = null; dur = 0; cur = 0; curAt = 0; rate = 1; state = -1;
@@ -31234,8 +31284,8 @@ function scWire(){
     // ---- controls ----
     const toggle = ()=>{
       if(!active) return;
-      if(state === 1 || state === 3){ send('pauseVideo'); }
-      else { send('playVideo'); }
+      if(state === 1 || state === 3){ userPaused = true; send('pauseVideo'); }
+      else { userPaused = false; send('playVideo'); }
     };
     playBtn.addEventListener('click', toggle);
     $('ytShield').addEventListener('click', toggle);
@@ -32296,7 +32346,7 @@ function scWire(){
               <div class="cd-sched-topic">${esc(g.topic || 'Session')}</div>
               <div class="cd-muted">${g.time ? '🕒 ' + esc(fmtTime(g.time)) + ' · ' : ''}${g.course ? `${g.total} student${g.total === 1 ? '' : 's'} in ${esc(g.course)}` : `${n} student${n === 1 ? '' : 's'}${g.courses.size ? ' · ' + esc([...g.courses].join(', ')) : ''}`}${g.link ? ` · <a href="${esc(g.link)}" target="_blank" rel="noopener">join link</a>` : ''}</div>
               ${g.series && g.series.seriesTotal ? `<div class="as-series">Session ${g.series.seriesNo} of ${g.series.seriesTotal}</div>` : ''}
-              ${g.auto ? `<div class="as-series as-auto">🔄 New students accepted into ${esc(g.course)} join automatically</div>` : ''}
+              ${g.auto ? `<div class="as-series as-auto">🔄 New students accepted into ${esc(g.course)} ${g.started ? 'get this recording and PDFs automatically' : 'join automatically'}</div>` : ''}
               ${r0.meetingId || r0.passcode ? `<div class="as-series">${r0.meetingId ? 'Meeting ID ' + esc(r0.meetingId) : ''}${r0.meetingId && r0.passcode ? ' · ' : ''}${r0.passcode ? 'Passcode ' + esc(r0.passcode) : ''}</div>` : ''}
               ${att}${files}
               ${g.started ? `<div class="as-series">${g.fb.length ? `⭐ <b>${(g.fb.reduce((a, r) => a + r.feedback.rating, 0) / g.fb.length).toFixed(1)}</b> · ${g.fb.length} of ${n} rated` : 'No feedback yet'}</div>` : ''}
@@ -32305,6 +32355,7 @@ function scWire(){
           <div class="cd-sched-names">${g.rows.map(r => `<span class="cd-name-chip${r.coordAttendance && r.coordAttendance.status ? ' s-' + esc(r.coordAttendance.status) : ''}" title="${esc(r.coordAttendance && r.coordAttendance.status || 'not marked')}">${esc(r.username)}</span>`).join('')}${g.missing.map(s => `<span class="cd-name-chip att-new" title="In the course but not added to this session">${esc(s.username)}</span>`).join('')}</div>
           <div class="cd-actions">
             <button type="button" class="cd-act${g.started && g.marked < g.total ? ' cd-act-strong' : ''}" data-a="att">✅ Attendance (${g.marked}/${g.total})</button>
+            ${g.rows[0] && g.rows[0].recordingUrl ? (() => { const w = watchSummaryFor(g); return `<button type="button" class="cd-act" data-a="watch">👀 Watched (${w.done}/${w.rows.length})</button>`; })() : ''}
             <button type="button" class="cd-act${g.started && (g.pdf < n || g.rec < n) ? ' cd-act-strong' : ''}" data-a="files">📎 PDF &amp; recording</button>
             ${g.fb.length ? `<button type="button" class="cd-act" data-a="fb">💬 Feedback (${g.fb.length})</button>` : ''}
             <button type="button" class="cd-act" data-a="edit">✏️ Edit</button>
@@ -32319,6 +32370,7 @@ function scWire(){
             <div class="cd-actions"><button type="button" class="btn btn-primary cd-small" data-a="savefiles">Save for all ${n}</button><button type="button" class="btn btn-ghost cd-small" data-a="close">Cancel</button><span class="cd-hint as-msg"></span></div>
           </div>` : ''}
           ${open && openMode === 'att' ? attPanelHtml(g) : ''}
+          ${open && openMode === 'watch' ? watchPanelHtml(g) : ''}
           ${open && openMode === 'fb' ? `<div class="as-panel">${g.fb.slice().sort((a, b) => a.feedback.rating - b.feedback.rating).map(r => `<div class="as-fb-row"><span class="as-fb-st">${'★'.repeat(r.feedback.rating)}<i>${'★'.repeat(5 - r.feedback.rating)}</i></span><b>${esc(r.username)}</b><span class="as-fb-c">${esc(r.feedback.comment || '')}</span></div>`).join('')}
             ${n - g.fb.length ? `<div class="as-series">Not rated yet: ${g.rows.filter(r => !(r.feedback && r.feedback.rating)).map(r => esc(r.username)).join(', ')}</div>` : ''}</div>` : ''}
           ${open && openMode === 'edit' ? `<div class="as-panel as-grid">
@@ -32340,6 +32392,33 @@ function scWire(){
       $('asList').querySelectorAll('[data-ec]').forEach(b => b.addEventListener('click', ()=> b.classList.toggle('on')));
     }
 
+    // Who really watched this session's recording (80%+), who started it,
+    // and who hasn't opened it — from each student's measured watch time.
+    function watchSummaryFor(g){
+      const byUser = new Map(students.map(st => [norm(st.username), st]));
+      const rows = g.rows.map(r => {
+        const st = byUser.get(norm(r.username));
+        const sum = summarizeWatch(((st && st.recordingStats) || {})['session:' + r.id]);
+        const pct = typeof sum.coverage === 'number' ? sum.coverage : null;
+        const done = !!(sum.finished || (pct !== null && pct >= 80));
+        const state = done ? 'done' : (sum.started || (r.recordingViews || 0) > 0) ? 'part' : 'none';
+        return { u: r.username, pct, state, seconds: sum.seconds || 0, lastAt: sum.lastAt, absent: r.coordAttendance && r.coordAttendance.status === 'absent', catchUp: !!r.catchUp };
+      });
+      return { rows, done: rows.filter(x => x.state === 'done').length, part: rows.filter(x => x.state === 'part').length, none: rows.filter(x => x.state === 'none').length };
+    }
+    function watchPanelHtml(g){
+      const w = watchSummaryFor(g);
+      const order = { none: 0, part: 1, done: 2 };
+      const list = w.rows.slice().sort((a, b) => order[a.state] - order[b.state] || (a.pct || 0) - (b.pct || 0) || norm(a.u).localeCompare(norm(b.u)));
+      const label = x => x.state === 'done' ? `<span class="xx-pill" style="--c:#22c58b">✓ ${x.pct !== null ? x.pct + '%' : 'Finished'}</span>`
+        : x.state === 'part' ? `<span class="xx-pill" style="--c:#f5a524">⏳ ${x.pct !== null ? x.pct + '%' : 'Opened'}</span>` : `<span class="xx-pill" style="--c:#ff4d6d">Not opened</span>`;
+      return `<div class="as-panel as-att">
+        <div class="as-att-head"><span><b style="color:#22c58b">${w.done}</b> watched (80%+) · <b style="color:#f5a524">${w.part}</b> started · <b style="color:#ff4d6d">${w.none}</b> not opened</span></div>
+        ${list.map(x => `<div class="aw-row"><span class="aw-u">${esc(x.u)}${x.absent ? ' <small>· absent in class</small>' : ''}${x.catchUp ? ' <small>· joined later</small>' : ''}</span>
+          <span class="aw-bar"><i style="width:${x.pct || 0}%;background:${x.state === 'done' ? '#22c58b' : '#f5a524'}"></i></span>${label(x)}
+          <span class="aw-when">${x.lastAt ? new Date(x.lastAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''}</span></div>`).join('')}
+      </div>`;
+    }
     function attPanelHtml(g){
       const roster = [...g.rows.map(r => ({ u: r.username, r })), ...g.missing.map(s => ({ u: s.username, r: null }))].sort((a, b) => norm(a.u).localeCompare(norm(b.u)));
       const present = g.rows.filter(r => r.coordAttendance && ['present', 'late'].includes(r.coordAttendance.status)).length;
@@ -32376,7 +32455,7 @@ function scWire(){
     async function act(b){
       const card = b.closest('.cd-sched'), g = groups.find(x => x.key === card.dataset.key), a = b.dataset.a;
       if(!g) return;
-      if(a === 'fb' || a === 'att'){ const same = openKey === g.key && openMode === a; openKey = same ? null : g.key; openMode = same ? null : a; renderList(); return; }
+      if(a === 'fb' || a === 'att' || a === 'watch'){ const same = openKey === g.key && openMode === a; openKey = same ? null : g.key; openMode = same ? null : a; renderList(); return; }
       if(a === 'mark' || a === 'allp'){
         const who = (typeof getCurrentAnswererIdentity === 'function' && getCurrentAnswererIdentity()) || 'Admin';
         const todo = a === 'allp'
@@ -32971,6 +33050,9 @@ function scWire(){
 
     async function checkFeedback(){
       if(!currentStudent || busy) return;
+      // Never cover a recording that is playing — ask again once it is closed.
+      const rm = document.getElementById('recordingModal');
+      if(rm && rm.classList.contains('open')) return;
       try{
         invalidateDbCache('sessions');
         const rows = await fetchMySessions();
@@ -34595,10 +34677,18 @@ function scWire(){
   .att-new-tag{ display:inline-block; margin-left:6px; font-size:0.68rem; font-weight:700; border-radius:999px; padding:1px 8px; color:var(--amber, #f5a524); border:1px dashed currentColor; vertical-align:middle; }
   .cd-att-student.att-missing{ border-style:dashed; }
   .as-att{ display:flex; flex-direction:column; gap:8px; }
+  .aw-row{ display:grid; grid-template-columns:minmax(0,1.2fr) minmax(60px,1fr) auto 54px; gap:10px; align-items:center; font-size:0.86rem; padding:6px 4px; border-bottom:1px solid var(--line); }
+  .aw-u{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .aw-u small{ color:var(--muted); font-weight:400; }
+  .aw-bar{ height:6px; border-radius:3px; background:var(--panel-2); overflow:hidden; }
+  .aw-bar i{ display:block; height:100%; border-radius:3px; }
+  .aw-when{ font-size:0.74rem; color:var(--muted); text-align:right; }
+  @media (max-width:560px){ .aw-row{ grid-template-columns:minmax(0,1fr) auto; } .aw-bar, .aw-when{ display:none; } }
   .as-courses-wrap{ flex:1 1 100%; display:flex; flex-direction:column; gap:6px; }
   .as-courses .cd-day{ padding:0 12px; }
   .as-courses .cd-day small{ opacity:.75; font-weight:600; margin-left:4px; }
   .as-auto{ color:var(--signal); }
+  .ss-catchup{ flex-basis:100%; font-size:0.8rem; color:var(--signal); }
   .as-pdf-list{ display:flex; flex-direction:column; gap:6px; margin:6px 0 8px; }
   .as-pdf-row{ display:flex; align-items:center; gap:6px; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:5px 6px 5px 10px; }
   .as-pdf-row .as-pdf-name{ flex:1; min-width:0; padding:6px 8px; margin:0; }
@@ -34665,17 +34755,34 @@ function scWire(){
     const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const [all, sessions] = await Promise.all([fetchAllStudents(), fetchAllSessions()]);
     const approved = all.filter(st => st && !st._index && st.username && st.status === 'approved' && (!onlyUsername || n(st.username) === n(onlyUsername)));
+    const hasFiles = x => !!(x.recordingUrl || x.pdfUrl || (Array.isArray(x.pdfs) && x.pdfs.length));
     const groups = new Map();
     sessions.forEach(x => {
-      if(!x || x._index || x.slotId || !x.date || x.date < today || !Array.isArray(x.courses) || !x.courses.length) return;
+      if(!x || x._index || x.slotId || !x.date || !Array.isArray(x.courses) || !x.courses.length) return;
+      if(String(x.username || '').startsWith('deleted:')) return;
       const k = `${x.date}|${x.time || ''}|${n(x.topic)}`;
-      if(!groups.has(k)) groups.set(k, { tpl: x, users: new Set() });
-      groups.get(k).users.add(n(x.username));
+      if(!groups.has(k)) groups.set(k, { tpl: x, users: new Set(), past: x.date < today });
+      const g = groups.get(k);
+      g.users.add(n(x.username));
+      if(hasFiles(x) && !hasFiles(g.tpl)) g.tpl = x;   // copy the recording and PDFs from a record that has them
     });
     const add = [];
-    groups.forEach(g => approved.forEach(st => {
-      if(g.tpl.courses.includes(st.course) && !g.users.has(n(st.username))){ add.push(sessionRecordFrom(g.tpl, st.username)); g.users.add(n(st.username)); }
-    }));
+    const at = new Date().toISOString();
+    groups.forEach(g => {
+      // Past sessions: only worth adding when there is something to watch or read.
+      if(g.past && !hasFiles(g.tpl)) return;
+      approved.forEach(st => {
+        if(!g.tpl.courses.includes(st.course) || g.users.has(n(st.username))) return;
+        const rec = sessionRecordFrom(g.tpl, st.username);
+        if(g.past){
+          // A session that happened before they joined: they get the recording and
+          // PDFs, it isn't counted as missed, and no feedback is asked for it.
+          rec.catchUp = true;
+          rec.coordAttendance = { status: 'excused', by: 'Auto — joined the course later', at };
+        }
+        add.push(rec); g.users.add(n(st.username));
+      });
+    });
     for(let i = 0; i < add.length; i += 200){
       const { error } = await supabaseClient.from('sessions').upsert(add.slice(i, i + 200).map(r => ({ id: r.id, data: r })));
       if(error) throw error;
@@ -34902,5 +35009,154 @@ function scWire(){
     }));
   })();
 </script>
+<style>
+  /* ================= RECORDINGS PAGE ================= */
+  #tabRecordings > .admin-note{ display:none; }
+  .rc-sum{ display:grid; grid-template-columns:auto 1fr; gap:18px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:16px 20px; margin-bottom:14px; }
+  .rc-sum h4{ margin:0 0 4px; font-size:1rem; }
+  .rc-sum p{ margin:0 0 10px; color:var(--muted); font-size:0.84rem; }
+  .rc-tools{ display:flex; gap:10px; margin:0 0 16px; }
+  .rc-tools input{ flex:1; min-width:0; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; font-size:0.9rem; }
+  .rc-tools button{ flex-shrink:0; }
+  .rc-next{ display:flex; gap:16px; align-items:center; background:linear-gradient(135deg, rgba(255,77,109,.16), rgba(var(--accent-rgb),.12)); border:1px solid rgba(255,77,109,.4); border-radius:20px; padding:16px 18px; margin-bottom:18px; }
+  .rc-next .rc-play{ width:56px; height:56px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:1.4rem; color:#fff; background:linear-gradient(135deg, #ff4d6d, var(--grad-a)); }
+  .rc-next .rc-t{ flex:1; min-width:0; }
+  .rc-next .rc-t small{ display:block; font-size:0.72rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#ff4d6d; }
+  .rc-next .rc-t b{ display:block; font-size:1.05rem; margin:2px 0; overflow-wrap:anywhere; }
+  .rc-next .rc-t span{ font-size:0.82rem; color:var(--muted); }
+  .rc-next .btn{ flex-shrink:0; }
+  .rc-month{ font-size:0.74rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:18px 0 8px; }
+  .rc-list{ display:flex; flex-direction:column; gap:10px; }
+  .rc-card{ display:grid; grid-template-columns:54px minmax(0,1fr); gap:14px; background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:14px 16px; }
+  .rc-card.is-new{ border-color:rgba(255,77,109,.45); }
+  .rc-num{ width:54px; height:54px; border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--panel-2); line-height:1.05; }
+  .rc-num b{ font-family:'Space Grotesk',sans-serif; font-size:1.25rem; }
+  .rc-num span{ font-size:0.56rem; color:var(--muted); letter-spacing:.04em; text-transform:uppercase; }
+  .rc-card.is-done .rc-num{ background:rgba(34,197,139,.14); color:#22c58b; }
+  .rc-card.is-new .rc-num{ background:rgba(255,77,109,.14); color:#ff4d6d; }
+  .rc-card.is-part{ border-color:rgba(245,165,36,.45); }
+  .rc-card.is-part .rc-num{ background:rgba(245,165,36,.14); color:#f5a524; }
+  .rc-bar{ height:6px; border-radius:3px; background:var(--panel-2); overflow:hidden; margin:-4px 0 10px; max-width:340px; }
+  .rc-bar i{ display:block; height:100%; border-radius:3px; background:linear-gradient(90deg, #f5a524, #22c58b); }
+  .rc-next .rc-bar{ margin:8px 0 0; }
+  .rc-head{ display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .rc-head h3{ margin:0; font-size:1rem; flex:1; min-width:160px; overflow-wrap:anywhere; }
+  .rc-head .rc-date{ font-size:0.8rem; color:var(--muted); white-space:nowrap; }
+  .rc-tags{ display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 10px; }
+  .rc-acts{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .rc-acts .watch-recording-btn{ padding:9px 16px; font-size:0.86rem; }
+  .rc-pdf{ display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; border:1px solid var(--line); border-radius:999px; padding:6px 12px; color:var(--text); text-decoration:none; background:var(--panel-2); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rc-pdf:hover{ border-color:var(--signal); color:var(--signal); }
+  .rc-noviews{ font-size:0.82rem; color:var(--muted); }
+  .rc-empty{ text-align:center; padding:30px 16px; color:var(--muted); background:var(--panel); border:1px dashed var(--line); border-radius:18px; }
+  @media (max-width:560px){
+    .rc-sum{ gap:12px; padding:14px; }
+    .rc-next{ flex-wrap:wrap; gap:12px; }
+    .rc-next .btn{ flex:1 1 100%; }
+    .rc-card{ grid-template-columns:44px minmax(0,1fr); gap:12px; padding:12px; }
+    .rc-num{ width:44px; height:44px; border-radius:12px; } .rc-num b{ font-size:1.15rem; } .rc-num span{ display:none; }
+    .rc-sum .xx-ring i small{ font-size:0.5rem; letter-spacing:.02em; }
+    .rc-acts .watch-recording-btn{ flex:1 1 100%; }
+  }
+</style>
+
+<script>
+  /* =====================================================================
+     RECORDINGS PAGE — a summary of what's watched, an "Up next" card for
+     the next recording not watched yet, filters and search, and sessions
+     grouped by month with their number, views left and PDFs. Watching
+     still goes through playRecording, so view limits work as before.
+     ===================================================================== */
+  (function(){
+    const origPlay = playRecording;
+    playRecording = async function(btn, rerender){
+      try{
+        const st = await getStudent(currentStudent.username);
+        window.__recServerPos = ((st && st.recordingStats || {})['session:' + btn.dataset.sessionId] || {}).pos || {};
+      }catch(e){ window.__recServerPos = {}; }
+      return origPlay.apply(this, arguments);
+    };
+  })();
+  (function(){
+    let rcFilter = 'all', rcQuery = '', rcOldest = false;
+    const ytId = url => { const m = String(url || '').match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([\w-]{6,})/); return m ? m[1] : null; };
+    const fmtT = t => { t = Math.floor(t || 0); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+    const sessNo = s => s.seriesNo || (String(s.topic || '').match(/session\s*(\d+)/i) || [])[1] || '';
+    const fmtDay = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+    const monthOf = d => d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'Other';
+    renderRecordingsPage = async function(){
+      if(!currentStudent) return;
+      const el = document.getElementById('recordingsList'); if(!el) return;
+      const [all, meRec] = await Promise.all([fetchMySessions(), (invalidateDbCache('students'), getStudent(currentStudent.username)).catch(() => null)]);
+      const stats = (meRec && meRec.recordingStats) || {};
+      const me = currentStudent.username.trim().toLowerCase();
+      const mine = all.filter(s => !s._index && (s.username || '').trim().toLowerCase() === me && (s.recordingUrl || sessionPdfList(s).length));
+      if(!mine.length){ el.innerHTML = '<div class="rc-empty">🎬 No recordings or session notes yet — they appear here after each session.</div>'; return; }
+      const info = mine.map(s => {
+        const used = s.recordingViews || 0, limit = typeof s.recordingViewLimit === 'number' ? s.recordingViewLimit : null;
+        // "Watched" now means most of the video was really played (80%+),
+        // not just opened. Older views without measurements count as started.
+        const st = stats['session:' + s.id];
+        const sum = st ? summarizeWatch(st) : { started: false, coverage: null, finished: false };
+        const pct = typeof sum.coverage === 'number' ? sum.coverage : null;
+        const watched = !!s.recordingUrl && (sum.finished || (pct !== null && pct >= 80));
+        const firstVid = ytId((parseRecordingParts(s.recordingUrl || '')[0] || {}).url);
+        let resume = firstVid ? ((st && st.pos && st.pos[firstVid]) || 0) : 0;
+        try{ if(firstVid){ const lp = parseFloat(localStorage.getItem('rec-pos:' + firstVid)); if(lp > resume) resume = lp; } }catch(e){}
+        const started = !watched && !!s.recordingUrl && (sum.started || used > 0 || resume > 20);
+        return { s, used, limit, pct, resume: resume > 20 ? resume : 0, lastAt: st && st.lastAt, rec: !!s.recordingUrl, watched, started, out: limit !== null && used >= limit, pdfs: sessionPdfList(s) };
+      });
+      const recs = info.filter(x => x.rec), watched = recs.filter(x => x.watched).length;
+      const nPdf = info.reduce((a, x) => a + x.pdfs.length, 0);
+      const next = recs.filter(x => x.started && !x.out).sort((a, b) => String(b.lastAt || '').localeCompare(String(a.lastAt || '')))[0]
+        || recs.filter(x => !x.watched && !x.out).sort((a, b) => String(a.s.date).localeCompare(String(b.s.date)))[0];
+      const pct = recs.length ? Math.round(watched / recs.length * 100) : 0;
+      const counts = { all: info.length, new: recs.filter(x => !x.watched && !x.started).length, part: recs.filter(x => x.started).length, done: watched, pdf: info.filter(x => x.pdfs.length).length };
+      const F = [['all', `All ${counts.all}`], ['new', `▶ Not started ${counts.new}`], ['part', `⏳ In progress ${counts.part}`], ['done', `✓ Watched ${counts.done}`], ['pdf', `📄 With PDFs ${counts.pdf}`]];
+      const q = rcQuery.trim().toLowerCase();
+      const shown = info.filter(x => (rcFilter === 'all' || (rcFilter === 'new' && x.rec && !x.watched && !x.started) || (rcFilter === 'part' && x.started) || (rcFilter === 'done' && x.watched) || (rcFilter === 'pdf' && x.pdfs.length))
+          && (!q || `${x.s.topic || ''} ${x.pdfs.map(p => p.name).join(' ')} ${fmtDay(x.s.date)}`.toLowerCase().includes(q)))
+        .sort((a, b) => rcOldest ? String(a.s.date).localeCompare(String(b.s.date)) : String(b.s.date).localeCompare(String(a.s.date)));
+      const months = [];
+      shown.forEach(x => { const m = monthOf(x.s.date); let g = months.find(y => y.m === m); if(!g){ g = { m, items: [] }; months.push(g); } g.items.push(x); });
+      const card = x => {
+        const s = x.s, no = sessNo(s);
+        const state = x.watched ? 'is-done' : x.started ? 'is-part' : x.rec ? 'is-new' : '';
+        const tags = [
+          x.rec ? (x.watched ? `<span class="xx-pill" style="--c:#22c58b">✓ Watched</span>`
+            : x.started ? `<span class="xx-pill" style="--c:#f5a524">⏳ ${x.pct !== null ? x.pct + '% watched' : 'Started'}</span>`
+            : `<span class="xx-pill" style="--c:#ff4d6d">● Not watched yet</span>`) : `<span class="xx-tag">Notes only</span>`,
+          x.limit !== null ? `<span class="xx-tag">${x.out ? 'No views left' : `${x.limit - x.used} of ${x.limit} views left`}</span>` : '',
+          s.seriesTotal ? `<span class="xx-tag">Session ${no} of ${s.seriesTotal}</span>` : '',
+          s.catchUp ? `<span class="xx-pill" style="--c:var(--signal)">📼 From before you joined</span>` : ''
+        ].join('');
+        return `<div class="rc-card ${state}"><div class="rc-num">${no ? `<b>${esc(String(no))}</b><span>session</span>` : `<b>🎬</b>`}</div>
+          <div><div class="rc-head"><h3>${esc(s.topic || 'Session')}</h3><span class="rc-date">${esc(fmtDay(s.date))}</span></div>
+          <div class="rc-tags">${tags}</div>
+          ${x.rec && x.pct !== null && x.pct > 0 ? `<div class="rc-bar" title="${x.pct}% watched"><i style="width:${x.pct}%"></i></div>` : ''}
+          <div class="rc-acts">
+            ${x.rec ? (x.out ? `<span class="rc-noviews">🎬 You've used all ${x.limit} views of this recording</span>`
+              : `<button type="button" class="btn btn-primary watch-recording-btn" data-session-id="${esc(s.id)}">${x.watched ? '↻ Watch again' : x.resume ? `▶ Continue from ${fmtT(x.resume)}` : '▶ Watch recording'}</button>`) : ''}
+            ${x.pdfs.map(p => `<a class="rc-pdf" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.name)}">📄 ${esc(x.pdfs.length === 1 && p.name === 'Session notes' ? 'Session notes' : p.name)}</a>`).join('')}
+          </div></div></div>`;
+      };
+      el.innerHTML = `<div class="rc-sum"><div class="xx-ring" style="--p:${pct};--c:#22c58b"><i>${watched}/${recs.length}<small>watched</small></i></div>
+          <div><h4>${recs.length} recording${recs.length === 1 ? '' : 's'} · ${nPdf} PDF${nPdf === 1 ? '' : 's'}</h4>
+          <p>${counts.new + counts.part ? `${counts.part ? `${counts.part} in progress · ` : ''}${counts.new} not started. A recording counts as watched after 80% of it.` : 'You have watched every recording — well done.'}</p>
+          <div class="xx-chips">${F.filter(([k], i) => !i || counts[k]).map(([k, l]) => `<button type="button" class="xx-chip${rcFilter === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div></div></div>
+        ${next && rcFilter === 'all' && !q ? `<div class="rc-next"><span class="rc-play">▶</span><div class="rc-t"><small>${next.started ? 'Continue watching' : 'Up next'}</small><b>${esc(next.s.topic || 'Session')}</b><span>${esc(fmtDay(next.s.date))}${next.pct ? ` · ${next.pct}% watched` : ''}${next.limit !== null ? ` · ${next.limit - next.used} view${next.limit - next.used === 1 ? '' : 's'} left` : ''}</span>${next.pct ? `<div class="rc-bar"><i style="width:${next.pct}%"></i></div>` : ''}</div>
+          <button type="button" class="btn btn-primary watch-recording-btn" data-session-id="${esc(next.s.id)}">${next.resume ? `▶ Continue from ${fmtT(next.resume)}` : '▶ Watch now'}</button></div>` : ''}
+        <div class="rc-tools"><input type="search" id="rcSearch" placeholder="🔍 Search sessions or PDFs…" value="${esc(rcQuery)}" aria-label="Search recordings"><button type="button" class="btn btn-ghost" id="rcSort">${rcOldest ? '↓ Newest first' : '↑ Oldest first'}</button></div>
+        ${months.length ? months.map(g => `<div class="rc-month">${esc(g.m)}</div><div class="rc-list">${g.items.map(card).join('')}</div>`).join('') : '<div class="rc-empty">Nothing matches.</div>'}`;
+      el.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', ()=>{ rcFilter = b.dataset.f; renderRecordingsPage(); }));
+      el.querySelector('#rcSort').addEventListener('click', ()=>{ rcOldest = !rcOldest; renderRecordingsPage(); });
+      const sIn = el.querySelector('#rcSearch');
+      sIn.addEventListener('input', ()=>{ rcQuery = sIn.value; clearTimeout(sIn._t); sIn._t = setTimeout(async ()=>{ await renderRecordingsPage(); const n = document.getElementById('rcSearch'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
+      // Same player and view-limit rules as before.
+      el.querySelectorAll('.watch-recording-btn').forEach(btn => btn.addEventListener('click', ()=> playRecording(btn, renderRecordingsPage)));
+    };
+  })();
+</script>
+
 </body>
 </html>
