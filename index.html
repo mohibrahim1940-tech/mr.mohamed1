@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<script>try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && /^(\?app=1)?$/.test(location.search)){ document.documentElement.classList.add('is-app'); if(localStorage.getItem('mi-app-user')) document.documentElement.classList.add('app-wait'); setTimeout(function(){ document.documentElement.classList.add('app-ready'); }, 12000); } }catch(e){}</script>
+<script>try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && /^(\?app=1)?$/.test(location.search)){ document.documentElement.classList.add('is-app'); if(localStorage.getItem('mi-app-user') || localStorage.getItem('mi-app-staff')) document.documentElement.classList.add('app-wait'); setTimeout(function(){ document.documentElement.classList.add('app-ready'); }, 12000); } }catch(e){}</script>
 <style>
 /* App only: the logo shows until the app design is ready, so the website is never seen while loading */
 html.is-app{background:var(--ink,#0B0D12)}
@@ -21487,6 +21487,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       return;
     }
     currentAssistantAccount = result.assistant;
+    if(typeof appStaffRemember === 'function') appStaffRemember(result.assistant);
     closeAssistantAuthModal();
     assistantSigninForm.reset();
     // Coordinators get their own desk; academic assistants keep theirs.
@@ -35453,6 +35454,7 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
   const quick = mk('appq', ['tabSkills','tabMistakes','tabSessionPdfs','tabAssistantChat'].map(k => `<button type="button" data-t="${k}">${tile(k)}${k === 'tabSessionPdfs' ? 'PDFs' : k === 'tabAssistantChat' ? 'Ask' : T[k][0]}</button>`).join(''));
   const rem = $('sessionReminder'); if(rem) rem.after(quick);
 
+  window.__appKit = { S, I };
   root.classList.add('app-ready');
 
   welcome.addEventListener('click', e => {
@@ -35637,9 +35639,25 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
     return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
   }
   window.appRemember = async st => {
-    try{ if(isPhoneApp() && st && st.passwordHash) set(KEY, JSON.stringify({ u: st.username, p: await proof(st) })); }catch(e){}
+    try{ if(isPhoneApp() && st && st.passwordHash) { set('mi-app-staff', null); set(KEY, JSON.stringify({ u: st.username, p: await proof(st) })); } }catch(e){}
   };
   window.appForget = () => set(KEY, null);
+  const SKEY = 'mi-app-staff';
+  const staffProof = a => proof({ username: 'staff:' + a.username, passwordHash: a.passwordHash });
+  window.appStaffRemember = async a => { try{ if(isPhoneApp() && a && a.passwordHash){ set(KEY, null); set(SKEY, JSON.stringify({ u: a.username, p: await staffProof(a) })); } }catch(e){} };
+  window.appStaffForget = () => set(SKEY, null);
+  async function restoreStaff(){
+    if(!isPhoneApp() || currentStudent) return;
+    let saved = null; try{ saved = JSON.parse(get(SKEY) || 'null'); }catch(e){}
+    if(!saved || !saved.u) return;
+    try{
+      const a = await getAssistantAccount(saved.u);
+      if(!a || currentStudent || currentAssistantAccount) return;
+      if(a.status !== 'approved' || await staffProof(a) !== saved.p){ appStaffForget(); return; }
+      currentAssistantAccount = a;
+      if(cdIsCoordinator(a)) openCoordDesk(); else if(tdIsTutor(a)) openTutorDesk(); else openAssistantDashboard();
+    }catch(e){ console.warn('staff sign-in', e); }
+  }
   function menuLogout(){
     const menu = $('navLinks'); if(!menu || menu.querySelector('.app-out')) return;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'app-out'; b.textContent = 'Log out';
@@ -35651,7 +35669,7 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
   window.applySignedInState = function(...a){ const r = applied.apply(this, a); try{ menuLogout(); }catch(e){} return r; };
   window.addEventListener('DOMContentLoaded', async function restore(){
     const ready = () => document.documentElement.classList.remove('app-wait');
-    try{ await restoreNow(); }finally{ ready(); }
+    try{ await restoreNow(); await restoreStaff(); }finally{ ready(); }
   }, { once: true });
   async function restoreNow(){
     if(!isPhoneApp()) return;
@@ -35667,6 +35685,189 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
       retryQueuedMistakeSaves(); flushPendingSubmits(); updateConnectionBanner();
     }catch(e){ console.warn('app sign-in', e); }
   }
+})();
+</script>
+<!-- ============ PHONE APP LOOK FOR ADMIN AND STAFF (only inside the installed app) ============ -->
+<style>
+.st{display:none}
+html:not(.st-on) .st{display:none !important}
+html.is-app:not(.st-more) .appmore.st{display:none !important}
+html.is-app.st-on .appbar.st{display:flex;align-items:center;gap:10px;position:fixed;left:0;right:0;top:0;z-index:430;box-sizing:border-box;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--ink);border-bottom:1px solid var(--line)}
+html.is-app.st-on .apptabs.st{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;grid-template-columns:none;position:fixed;left:0;right:0;bottom:0;z-index:430;background:var(--panel);border-top:1px solid var(--line);padding:7px 6px calc(7px + env(safe-area-inset-bottom))}
+html.is-app.st-on.st-more .appmore.st{display:block;position:fixed;inset:0;z-index:425;overflow:auto;background:var(--ink);padding:calc(78px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));animation:apin .18s ease-out}
+html.is-app.st-cover .st{display:none !important}
+.st .am-h{font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:0 2px 9px}
+.st .am-find{width:100%;box-sizing:border-box;height:46px;border-radius:15px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:1rem;padding:0 15px;margin:0 0 18px}
+.st .am-i em.n{width:auto;min-width:20px;height:20px;border-radius:10px;background:#e5484d;color:#fff;font-style:normal;font-size:.68rem;line-height:20px;padding:0 6px;box-sizing:border-box;top:8px;right:8px}
+.st .am-i.on{border-color:var(--signal)}
+.st .am-none{color:var(--muted);text-align:center;padding:20px}
+/* the screens themselves: no website bars, room for the app bars */
+html.is-app #adminOverlay:has(#adminDash.open),html.is-app #coordDesk,html.is-app #tutorDesk{padding:calc(64px + env(safe-area-inset-top)) 0 calc(84px + env(safe-area-inset-bottom));box-sizing:border-box}
+html.is-app #adminOverlay:has(#adminDash.open) > .admin-bar,html.is-app #coordDesk > .admin-bar,html.is-app #tutorDesk > .admin-bar,html.is-app #coordDesk .cd-tabs,html.is-app #tutorDesk .cd-tabs,html.is-app .adm-head,html.is-app .adm-side,html.is-app .adm-backdrop,html.is-app #cdRefresh,html.is-app #tdRefresh,html.is-app #cdHello,html.is-app #tdHello,html.is-app #cdDate,html.is-app #tdDate{display:none !important}
+html.is-app #adminDash.adm2,html.is-app .cd-wrap{padding:14px 14px 20px;margin:0;max-width:none;width:100%;box-sizing:border-box}
+html.is-app .adm-shell{display:block}
+html.is-app .cd-head{margin:0 0 14px;display:block}html.is-app .cd-head-actions{display:block}
+html.is-app #cdSearch{display:block;max-width:none !important;width:100% !important;box-sizing:border-box;height:46px;border-radius:15px;font-size:1rem}
+html.is-app[data-st="tutorDesk"] #tutorDesk .cd-head{display:none}
+html.is-app .admin-panel.active,html.is-app .cd-panel.active{animation:apin .18s ease-out}
+html.is-app .admin-overlay .admin-actions{gap:8px}html.is-app .admin-overlay .admin-actions .btn{border-radius:13px}
+/* students table -> one card per student */
+html.is-app .st-cards,html.is-app .st-cards tbody{display:block;width:100%;min-width:0}
+html.is-app .st-cards thead{display:none}
+html.is-app .st-cards tr{display:block;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px;margin:0 0 12px}
+html.is-app .st-cards td{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;border:0;padding:5px 0;text-align:right;max-width:none;white-space:normal;font-size:.9rem;overflow-wrap:anywhere}
+html.is-app .st-cards td[data-l]::before{content:attr(data-l);color:var(--muted);font-size:.78rem;text-align:left}
+html.is-app .st-cards td.st-t{font-size:1.08rem;font-weight:700;justify-content:flex-start;text-align:left;padding:0 0 8px}
+html.is-app .st-cards td.st-t::before{display:none}
+html.is-app .st-cards td.st-b{justify-content:flex-start;gap:8px;padding-top:12px;margin-top:8px;border-top:1px solid var(--line)}
+html.is-app .st-cards td.st-b::before{display:none}
+html.is-app .st-cards td.st-b .btn,html.is-app .st-cards td.st-b button{margin:0 !important;border-radius:12px}
+html.is-app .st-cards td:empty{display:none}
+html.is-app .admin-table-wrap:has(> .st-cards){border:0;background:none;overflow:visible;padding:0}
+/* academic assistant: a full page, not a popup */
+html.is-app #assistantDashModal.open{padding:0;background:var(--ink)}
+html.is-app #assistantDashModal .modal-box{max-width:none;width:100%;height:100vh;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--ink);box-sizing:border-box;padding:calc(76px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom));overflow-y:auto}
+html.is-app #assistantDashModal .modal-box > #closeAssistantDashModal,html.is-app #assistantDashTitle,html.is-app #assistantDashTitle + p,html.is-app #assistantDashTitle ~ .admin-actions{display:none !important}
+html.is-app #assistantDashModal .modal-box > div{max-height:none !important;overflow:visible !important;margin-left:0;margin-right:0;padding-left:0;padding-right:0}
+/* sign-in screens */
+html.is-app #assistantAuthModal{padding:0;background:var(--ink)}
+html.is-app #assistantAuthModal .modal-box{max-width:none;width:100%;min-height:100vh;min-height:100dvh;max-height:none;border:0;border-radius:0;box-shadow:none;background:transparent;box-sizing:border-box;padding:calc(64px + env(safe-area-inset-top)) 22px 30px}
+html.is-app #adminGate{padding:9vh 22px 30px;max-width:460px;text-align:center}
+html.is-app #adminGate p,html.is-app #adminOverlay:not(:has(#adminDash.open)) > .admin-bar .logo{display:none}
+html.is-app #adminOverlay:not(:has(#adminDash.open)) > .admin-bar .wrap{justify-content:flex-end}
+html.is-app #adminOverlay:not(:has(#adminDash.open)) > .admin-bar{border:0;background:none;padding-top:calc(12px + env(safe-area-inset-top))}
+html.is-app #adminGate::before{content:'';display:block;width:92px;height:92px;border-radius:26px;margin:0 auto 22px;background:url(/app-192.png) center/cover}
+html.is-app #adminGate h2{margin:0 0 20px}
+html.is-app #adminGate input{width:100%;box-sizing:border-box;height:54px;border-radius:16px;font-size:1.05rem;text-align:center;margin:0 0 12px}
+html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-content:center}
+</style>
+<script>
+(function(){
+  const root = document.documentElement;
+  if(!root.classList.contains('is-app') || !window.__appKit) return;
+  const { S, I } = window.__appKit, $ = id => document.getElementById(id);
+  Object.assign(I, {
+    users:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M18 14a7 7 0 0 1 4 7"/>', bars:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', horn:'<path d="M3 11v3l12 5V6zM15 9a4 4 0 0 1 0 7M6 15l1 5h3l-1-4"/>',
+    coins:'<circle cx="9" cy="9" r="6"/><path d="M15.500 9.500a6 6 0 1 1-6 6"/>', loop:'<path d="M4 9h12a4 4 0 0 1 0 8H8M7 6L4 9l3 3"/>', book:'<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
+    spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>', medal:'<circle cx="12" cy="15" r="6"/><path d="M8 10L5 3h5l2 5 2-5h5l-3 7"/>', bulb:'<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 4H9c0-2 0-3-1-4z"/>',
+    ask:'<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-1 .4-1 1.200-1 1.700M12 17v.01"/>', tel:'<path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>', link:'<path d="M9 15l6-6M11 6l2-2a5 5 0 0 1 7 7l-2 2M13 18l-2 2a5 5 0 0 1-7-7l2-2"/>',
+    list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>', tick:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', inbox:'<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>', cap:'<path d="M12 4L1 9l11 5 11-5zM5 11v5c2 3 12 3 14 0v-5"/>'
+  });
+  const BLUE = '#4c6fff', TEAL = '#0e9f9a', ORANGE = '#f0762b', GREEN = '#12a150', PURPLE = '#a24cf0', PINK = '#d6409f', RED = '#e5484d', GREY = '#5b6b8c';
+  const GC = { Home: BLUE, Students: BLUE, Teaching: TEAL, 'Parents & messages': ORANGE, Money: GREEN, Team: PURPLE, Website: PINK, More: GREY };
+  const AI = { adminOverviewPanel:'home', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
+    examsPanel:'exam', skillsPanel:'skill', plansPanel:'plan', sessionsPanel:'plan', spdfPanel:'pdf', booksPanel:'book', coursesPanel:'cap', questionAnalyticsPanel:'graph', waInboxPanel:'inbox', aiReportsPanel:'spark', announcementsPanel:'horn', zoomChatPanel:'zoom',
+    paymentsPanel:'pay', financialPanel:'coins', assistantAcctsPanel:'users', assistantActivityPanel:'bars', qualityPanel:'medal', showcasePanel:'rec', ideasPanel:'bulb' };
+  const shown = b => b && b.style.display !== 'none' && !b.hidden;
+  const num = e => e && !e.hidden && e.style.display !== 'none' ? e.textContent.trim() : '';
+  const me = () => (typeof currentAssistantAccount !== 'undefined' && currentAssistantAccount) || null;
+  const cdItems = (host, attr, map) => () => [...document.querySelectorAll(`#${host} .cd-tab`)].filter(shown).map(b => { const m = map[b.dataset[attr]] || ['list', GREY, b.textContent.trim()]; return { k: b.dataset[attr], el: b, icon: m[0], color: m[1], name: m[2], short: m[3], badge: num(b.querySelector('.cd-badge')), on: b.classList.contains('active') }; });
+  let asdCur = 'asdShowProgressBtn';
+  const ASD = { asdShowProgressBtn:['bars', BLUE, 'My students', 'Students'], asdShowMistakesBtn:['chat', RED, 'Answer mistakes', 'Answer'], qAsdTasksBtn:['tick', GREEN, 'My tasks', 'Tasks'], qAsdHwBtn:['hw', TEAL, 'Homework'], asdShowExplainBtn:['bulb', ORANGE, 'Explain questions'], qAsdCovBtn:['skill', PURPLE, 'Coverage'], qAsdUnBtn:['ask', PINK, 'Unclear answers'] };
+  // One entry per screen: which pages it has, which sit in the bottom menu, how to refresh and leave.
+  const DESKS = {
+    adminOverlay: {
+      open: () => $('adminOverlay').classList.contains('open') && $('adminDash').classList.contains('open') && $('adminGate').style.display === 'none',
+      scroll: () => $('adminOverlay'), name: () => currentAdminRole === 'admin' ? 'Mr. Mohamed' : currentAdminRole === 'act-admin' ? 'ACT admin' : 'Assistant', role: () => currentAdminRole === 'assistant' ? 'Assistant' : 'Admin',
+      main: () => currentAdminRole === 'assistant' ? ['adminOverviewPanel','studentsPanel','homeworkPanel','answerMistakesPanel'] : ['adminOverviewPanel','studentsPanel','homeworkPanel','sessionsPanel'],
+      items: () => [...document.querySelectorAll('.admin-tab[data-tab]')].filter(shown).map(b => ({ k: b.dataset.tab, el: b, icon: AI[b.dataset.tab] || 'list', color: GC[b.dataset.group] || GREY, name: b.dataset.tab === 'adminOverviewPanel' ? 'Home' : b.dataset.name, short: b.dataset.tab === 'answerMistakesPanel' ? 'Answer' : '', group: b.dataset.group, badge: num(b.querySelector('.adm-badge')), on: b.classList.contains('active') })),
+      refresh: async () => { ['students','homework','attempts','mistakes','sessions','payments','asks','exams','skills','announcements','courses','plans','assistants'].forEach(invalidateDbCache); const t = document.querySelector('.admin-tab.active'); if(t) t.click(); await new Promise(r => setTimeout(r, 1200)); },
+      out: () => { $('closeAdmin').click(); $('adminDash').classList.remove('open'); $('adminGate').style.display = ''; }
+    },
+    coordDesk: {
+      open: () => $('coordDesk').classList.contains('open'), scroll: () => $('coordDesk'), name: () => me() ? me().username : 'Coordinator', role: () => 'Coordinator', main: () => ['today','students','attendance','track'],
+      items: cdItems('coordDesk', 'cd', { today:['home', BLUE, 'Home'], track:['plan', TEAL, 'Plans & homework', 'Plans'], students:['users', BLUE, 'Students'], schedule:['plan', PURPLE, 'Schedule'], attendance:['tick', GREEN, 'Attendance'], marks:['bars', ORANGE, 'Marks'], hwall:['hw', TEAL, 'Homework'], hwd:['pdf', BLUE, 'Homework details'], homework:['clock', RED, 'Follow-up'], calls:['tel', GREEN, 'Parent calls'], plink:['link', PINK, 'Parent link'], tasks:['list', PURPLE, 'Tasks'], zoom:['zoom', BLUE, 'Zoom chatting'] }),
+      refresh: () => press('cdRefresh'), out: () => $('cdSignOut').click()
+    },
+    tutorDesk: {
+      open: () => $('tutorDesk').classList.contains('open'), scroll: () => $('tutorDesk'), name: () => me() ? me().username : 'Assistant', role: () => 'Session assistant', main: () => ['today','schedule','bookings','history'],
+      items: cdItems('tutorDesk', 'td', { today:['home', BLUE, 'Home'], schedule:['plan', PURPLE, 'My schedule', 'Schedule'], bookings:['inbox', GREEN, 'Bookings'], history:['clock', GREY, 'History'] }), refresh: () => press('tdRefresh'), out: () => $('tdSignOut').click()
+    },
+    assistantDashModal: {
+      open: () => $('assistantDashModal').classList.contains('open'), scroll: () => $('assistantDashModal').querySelector('.modal-box'), name: () => me() ? me().username : 'Assistant', role: () => 'Academic assistant', main: () => ['asdShowProgressBtn','asdShowMistakesBtn','qAsdTasksBtn','qAsdHwBtn'],
+      items: () => Object.keys(ASD).filter(id => $(id)).map(id => ({ k: id, el: $(id), icon: ASD[id][0], color: ASD[id][1], name: ASD[id][2], short: ASD[id][3], badge: num($(id).querySelector('.qa-badge')), on: asdCur === id })),
+      refresh: async () => { const k = asdCur; ['students','homework','attempts','mistakes','asks','assistants'].forEach(invalidateDbCache); await openAssistantDashboard(); if(k !== 'asdShowProgressBtn') $(k).click(); },
+      out: () => { $('assistantDashModal').classList.remove('open'); currentAssistantAccount = null; }
+    }
+  };
+  Object.keys(ASD).forEach(id => { if($(id)) $(id).addEventListener('click', () => { asdCur = id; later(); }); });
+  async function press(id){ const b = $(id); b.click(); for(let i = 0; i < 60; i++){ await new Promise(r => setTimeout(r, 200)); if(!b.disabled) break; } }
+
+  const mk = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html || ''; document.body.appendChild(d); return d; };
+  const bar = mk('appbar st', `<img class="ab-pic" src="/app-192.png" alt=""><div class="ab-tx"><b></b><span></span></div><button type="button" aria-label="Refresh">${S(I.ref, 20)}</button>`), tabs = mk('apptabs st'), more = mk('appmore st');
+  let cur = null, page = null, sig = '', back = false;
+  const desk = () => DESKS[cur], isMore = () => root.classList.contains('st-more');
+  function draw(){
+    const id = Object.keys(DESKS).find(k => $(k) && DESKS[k].open()) || null;
+    if(id !== cur){
+      cur = id; page = null; sig = ''; root.classList.toggle('st-on', !!id); root.classList.remove('st-more');
+      if(id){ root.dataset.st = id; if(id === 'assistantDashModal') asdCur = 'asdShowProgressBtn'; history.pushState({ st: null }, ''); } else delete root.dataset.st;
+    }
+    if(!id) return;
+    root.classList.toggle('st-cover', [...document.querySelectorAll('.modal-overlay.open,.ep-ov,.ep-pad,.pdfv,.idea-sheet.open,.blank-check')].some(x => x.id !== 'assistantDashModal' && x.offsetHeight > 0 && getComputedStyle(x).visibility !== 'hidden' && getComputedStyle(x).pointerEvents !== 'none'));
+    const items = desk().items(), main = desk().main().filter(k => items.some(i => i.k === k)), on = items.find(i => i.on) || items[0];
+    if(on && on.k !== page){
+      if(page !== null && !back) history.pushState({ st: on.k }, ''); else if(page === null) history.replaceState({ st: on.k }, '');
+      if(page !== null) desk().scroll().scrollTo(0, 0);
+      page = on.k;
+    }
+    const rest = items.filter(i => !main.includes(i.k)), dot = rest.some(i => i.badge);
+    const s = JSON.stringify([id, isMore(), page, items.map(i => [i.k, i.badge]), desk().name()]); if(s === sig) return; sig = s;
+    const home = !isMore() && on && on.k === main[0], h = new Date().getHours();
+    bar.querySelector('b').textContent = isMore() ? 'More' : home ? `Hi, ${desk().name()} 👋` : on ? on.name : '';
+    const sub = bar.querySelector('span'); sub.textContent = home ? `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'} · ${desk().role()}` : ''; sub.style.display = home ? '' : 'none';
+    tabs.innerHTML = main.map(k => { const i = items.find(x => x.k === k), sel = !isMore() && k === page; return `<button type="button" data-k="${k}" class="${sel ? 'on' : ''}"><i>${S(I[i.icon])}</i>${esc(k === main[0] && id !== 'assistantDashModal' ? 'Home' : i.short || i.name)}${i.badge ? `<em>${esc(i.badge)}</em>` : ''}</button>`; }).join('') + `<button type="button" data-k="more" class="${isMore() || !main.includes(page) ? 'on' : ''}"><i>${S(I.more)}</i>More${dot ? '<em class="dot"></em>' : ''}</button>`;
+    if(isMore()) fillMore(rest);
+  }
+  function fillMore(rest){
+    const tile = i => `<button type="button" class="am-i${i.k === page ? ' on' : ''}" data-k="${i.k}" data-n="${esc((i.name + ' ' + (i.group || '')).toLowerCase())}"><div class="ap-ic" style="background:${i.color}">${S(I[i.icon])}</div>${esc(i.name)}${i.badge ? `<em class="n">${esc(i.badge)}</em>` : ''}</button>`;
+    const groups = []; rest.forEach(i => { const g = i.group === 'Home' ? '' : i.group || ''; let x = groups.find(y => y[0] === g); if(!x) groups.push(x = [g, []]); x[1].push(i); });
+    const nm = desk().name(), old = more.querySelector('.am-find'), q = old ? old.value : '';
+    more.innerHTML = `<div class="am-user"><i>${esc(nm.replace(/^Mr\.\s*/, '').charAt(0).toUpperCase())}</i><div><b>${esc(nm)}</b><span>${esc(desk().role())}</span></div></div>
+      ${rest.length > 9 ? '<input type="search" class="am-find" placeholder="🔍 Find a page…" aria-label="Find a page">' : ''}
+      ${groups.map(([g, l]) => `<div class="am-sec">${g ? `<div class="am-h">${esc(g)}</div>` : ''}<div class="am-g">${l.map(tile).join('')}</div></div>`).join('')}<div class="am-none" hidden>No page with this name.</div>
+      <div class="am-l"><button type="button" data-x="theme">${S(I.sun, 21)}Light / dark mode</button><button type="button" data-x="out" class="out">${S(I.out, 21)}Log out</button></div>`;
+    const f = more.querySelector('.am-find'); if(!f) return;
+    const run = () => { const v = f.value.trim().toLowerCase(); let any = false;
+      more.querySelectorAll('.am-sec').forEach(x => { let n = 0; x.querySelectorAll('.am-i').forEach(b => { const ok = b.dataset.n.includes(v); b.style.display = ok ? '' : 'none'; if(ok) n++; }); x.style.display = n ? '' : 'none'; if(n) any = true; });
+      more.querySelector('.am-none').hidden = any; };
+    f.addEventListener('input', run); if(q){ f.value = q; run(); }
+  }
+  function cards(){
+    document.querySelectorAll('#studentsPanel table.admin-table').forEach(t => {
+      const heads = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim()); if(heads.length < 4) return;
+      t.classList.add('st-cards');
+      t.querySelectorAll('tbody tr:not([data-cd-ok])').forEach(r => { r.dataset.cdOk = '1';
+        [...r.children].forEach((d, i) => { if(i === 0) d.classList.add('st-t'); else if(d.querySelectorAll('button,.btn').length > 1) d.classList.add('st-b'); if(heads[i]) d.dataset.l = heads[i].charAt(0) + heads[i].slice(1).toLowerCase(); }); });
+    });
+  }
+  const sp = $('studentsPanel'); if(sp){ new MutationObserver(cards).observe(sp, { subtree: true, childList: true }); cards(); }
+  let queued = false; const later = () => { if(!queued){ queued = true; requestAnimationFrame(() => { queued = false; try{ draw(); }catch(e){ console.warn('staff app', e); } }); } };
+  const setMore = v => { root.classList.toggle('st-more', v); if(v) more.scrollTop = 0; sig = ''; draw(); };
+  tabs.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if(!b) return; if(b.dataset.k === 'more'){ if(!isMore()){ history.pushState({ st: page }, ''); setMore(true); } } else open(b.dataset.k); });
+  function open(k){
+    const i = desk() && desk().items().find(x => x.k === k); if(!i) return;
+    if(isMore()){ root.classList.remove('st-more'); sig = ''; }
+    i.el.click(); desk().scroll().scrollTo(0, 0); draw();
+  }
+  more.addEventListener('click', e => {
+    const b = e.target.closest('[data-k]'), x = e.target.closest('[data-x]');
+    if(b) return open(b.dataset.k); if(!x) return;
+    if(x.dataset.x === 'theme') document.querySelector('[data-theme-toggle]').click();
+    if(x.dataset.x === 'out' && confirm('Log out?')){ if(window.appStaffForget) appStaffForget(); desk().out(); draw(); }
+  });
+  bar.querySelector('button').addEventListener('click', async e => { const b = e.currentTarget; if(b.classList.contains('go') || !desk()) return; b.classList.add('go'); try{ await desk().refresh(); }catch(x){} b.classList.remove('go'); later(); });
+  window.addEventListener('popstate', e => {
+    if(!cur) return;
+    if(root.classList.contains('st-cover')){ history.pushState({ st: page }, ''); return; }
+    if(isMore()) return setMore(false);
+    const k = e.state && e.state.st;
+    if(!k){ history.pushState({ st: page }, ''); if(page !== desk().main()[0]) go(desk().main()[0]); return; }
+    go(k); function go(z){ back = true; open(z); back = false; }
+  });
+  new MutationObserver(later).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class','hidden'] });
+  ['.admin-tabs','#coordDesk .cd-tabs','#tutorDesk .cd-tabs','#assistantDashTitle ~ .admin-actions'].forEach(q => { const n = document.querySelector(q); if(n) new MutationObserver(later).observe(n, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style'] }); });
+  new MutationObserver(later).observe($('adminGate'), { attributes: true, attributeFilter: ['style'] });
 })();
 </script>
 <!-- ============ PHONE APP NOTIFICATIONS ============ -->
