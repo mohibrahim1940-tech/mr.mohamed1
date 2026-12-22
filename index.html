@@ -6596,7 +6596,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   <div class="modal-box" style="max-width:520px;">
     <button class="modal-close" id="closeApplyPlanModal">&times;</button>
     <h3 id="applyPlanTitle">Apply plan</h3>
-    <p style="color:var(--muted); font-size:0.84rem; margin-bottom:16px;">Pick a start date and the students. Day 1 opens on the start date. After that, each homework opens as soon as the student finishes the one before it — no waiting for the next day.</p>
+    <p style="color:var(--muted); font-size:0.84rem; margin-bottom:16px;">Pick a start date and the students. Day 1 opens on the start date. All of a day's homework opens together. When the student finishes the whole day, the next day opens straight away.</p>
     <div class="field-row">
       <label class="field-label">Start date (Day 1)</label>
       <input type="date" id="applyPlanStartDate">
@@ -15909,7 +15909,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       (n, total) => { btn.textContent = `Assigning… (${n}/${total})`; });
     btn.disabled = false; btn.textContent = 'Apply plan';
     document.getElementById('applyPlanModal').classList.remove('open');
-    alert(`Done — ${created} homework${created===1?'':'s'} added. Students see one at a time: the next opens as soon as they finish the one before${skipped > 0 ? `, ${skipped} skipped (empty or missing source)` : ''}.`);
+    alert(`Done — ${created} homework${created===1?'':'s'} added. Students see one plan day at a time: the next day opens when they finish the whole day${skipped > 0 ? `, ${skipped} skipped (empty or missing source)` : ''}.`);
     for(const u of usernames) await refreshDashboardIfSignedInAs(u);
   });
 
@@ -19071,8 +19071,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   // published, so nothing already assigned is affected.
   function isHomeworkPublished(hw){
     if(!hw) return true;
-    // Course-plan homework opens one at a time: the next one unlocks as soon
-    // as the student finishes the one before it (see planGate below).
+    // Course-plan homework opens one day at a time: the next day unlocks as
+    // soon as the student finishes the whole day (see planGate below).
     const gate = (typeof planGate === 'function') ? planGate(hw) : null;
     if(gate !== null) return gate;
     if(!hw.publishAt) return true;
@@ -28464,7 +28464,7 @@ $$);`;
               ${isDone ? `<button type="button" class="btn btn-ghost cd-small qh-open" data-id="${esc(h.id)}" data-u="${esc(h.username)}">🔍 Every answer</button>` : ''}
             </div>
             <div class="qh-facts">
-              <span><b>Released</b>${isRel ? fmt(hwOpenedAt(h)) : planLocked(h) ? 'after the one before it' : 'on ' + fmt(h.publishAt)}</span>
+              <span><b>Released</b>${isRel ? fmt(hwOpenedAt(h)) : planLocked(h) ? 'after the day before it' : 'on ' + fmt(h.publishAt)}</span>
               <span><b>Status</b>${isDone ? `<span class="cd-ok">Done ${fmt(h.submittedAt)}</span>` : isRel ? `<span class="qh-late">Not done${late ? ` · ${late} day${late === 1 ? '' : 's'}` : ' · today'}</span>` : planLocked(h) ? '<span class="lk-pill">🔒 Locked</span>' : 'Not released yet'}</span>
               <span><b>Mark</b>${isDone && h.score ? `${h.score.correct}/${h.score.total} (${h.score.pct}%)` : '—'}</span>
               <span><b>Questions</b>${h.questionCount || '—'}</span>
@@ -28668,11 +28668,11 @@ $$);`;
           <span><b>Opened</b>${g.released} of ${g.total}</span>
           <span><b>Not done</b>${g.waiting ? `<span class="qh-late">${g.waiting}</span>` : '0'}</span>
           <span><b>Locked</b>${g.locked ? `🔒 ${g.locked}` : '0'}</span>
-          <span><b>Next</b>${g.finished ? '✅ finished' : g.next ? `${esc(g.next.title || 'Homework')} · ${planLocked(g.next) ? '🔒 after the current one' : esc(qFmtDay(g.next.publishAt))}` : 'last one open'}</span>
+          <span><b>Next</b>${g.finished ? '✅ finished' : g.next ? `${esc(g.next.title || 'Homework')} · ${planLocked(g.next) ? '🔒 after the current day' : esc(qFmtDay(g.next.publishAt))}` : 'last one open'}</span>
         </div>
         <details class="qp-rows"><summary>Every homework in this plan (${g.total})</summary>
           <ul>${g.rows.map((h, i) => `<li class="${h.status === 'completed' ? 'ok' : qReleased(h) ? 'wait' : 'later'}">
-            <span>Day ${i + 1} · ${esc(h.title || 'Homework')}</span>
+            <span>Day ${planDayNo(h) || i + 1} · ${esc(h.title || 'Homework')}</span>
             <span>${h.status === 'completed' ? (h.score ? qPill(h.score.pct) : '✓') : qReleased(h) ? '<span class="qh-late">not done</span>' : `<span class="cd-muted">${planLocked(h) ? '<span class="lk-pill">🔒 Locked</span>' : esc(qFmtDay(h.publishAt))}</span>`}</span>
           </li>`).join('')}</ul>
         </details>
@@ -28770,9 +28770,9 @@ $$);`;
           if(!existing.has(qN(e.username))){ tr.remove(); return; }
           if(!e.fromPlan || tr.querySelector('.qhp-badge')) return;
           const g = groups.get(qN(e.username) + '|' + e.fromPlan);
-          const day = g ? g.rows.findIndex(h => h.id === e.id) + 1 : 0;
+          const day = planDayNo(e);
           const cell = tr.cells[1];
-          if(cell) cell.insertAdjacentHTML('beforeend', `<div class="qhp-badge">📋 ${esc(e.fromPlan)}${day ? ` · day ${day} of ${g.total}` : ''}${g ? ` · ${g.done}/${g.total} done` : ''}</div>`);
+          if(cell) cell.insertAdjacentHTML('beforeend', `<div class="qhp-badge">📋 ${esc(e.fromPlan)}${day ? ` · day ${day}` : ''}${g ? ` · ${g.done}/${g.total} done` : ''}</div>`);
         });
         const left = document.querySelectorAll('#homeworkBody tr').length;
         document.getElementById('homeworkEmpty').style.display = left ? 'none' : 'block';
@@ -28849,8 +28849,8 @@ $$);`;
         const byKey = new Map(qPlanGroups(mineAll).map(g => [g.name, g]));
         const rows = document.querySelectorAll('#hwList > .hw-row');
         if(rows.length === shown.length) rows.forEach((row, i) => {
-          const e = shown[i]; if(!e.fromPlan || row.querySelector('.qhp-badge')) return;
-          const g = byKey.get(e.fromPlan); const day = g ? g.rows.findIndex(h => h.id === e.id) + 1 : 0;
+          const e = shown[i]; row.dataset.hwid = e.id; if(!e.fromPlan || row.querySelector('.qhp-badge')) return;
+          const g = byKey.get(e.fromPlan); const day = planDayNo(e);
           const t = row.querySelector('.hw-title');
           if(t) t.insertAdjacentHTML('beforeend', ` <span class="qhp-badge inline">📋 ${esc(e.fromPlan)}${day ? ` · day ${day}` : ''}</span>`);
         });
@@ -31530,7 +31530,7 @@ function scWire(){
           if(!valid(at)) return;
           const future = !locked && !isHomeworkPublished(h);
           events.push({ kind: 'hw', icon: '📚', date: at, title: h.title || 'Homework',
-            sub: [locked ? 'Opens after the one before it' : future ? 'Scheduled' : 'Given', plan].filter(Boolean).join(' · '),
+            sub: [locked ? `Day ${planDayNo(h)} · opens after the day before it` : future ? 'Scheduled' : 'Given', plan].filter(Boolean).join(' · '),
             value: locked ? '🔒 Locked' : future ? 'Not open yet' : 'Not done yet', vcls: locked ? 'sh-muted lk-pill' : future ? 'sh-muted' : 'sh-bad' });
         }
       });
@@ -32118,7 +32118,7 @@ function scWire(){
       const days = (plan.entries || []).reduce((m, e) => Math.max(m, e.day || 0), 0);
       const hw = (plan.entries || []).reduce((s, e) => s + planEntrySources(e).length, 0);
       $('pgTitle').textContent = `👥 Give “${plan.name}”`;
-      $('pgSum').textContent = `${hw} homework${hw === 1 ? '' : 's'} over ${days} day${days === 1 ? '' : 's'}${plan.createdBy ? ` · made by ${plan.createdBy}` : ''}. Day 1 opens on the date you pick. After that, each homework opens when the student finishes the one before it.`;
+      $('pgSum').textContent = `${hw} homework${hw === 1 ? '' : 's'} over ${days} day${days === 1 ? '' : 's'}${plan.createdBy ? ` · made by ${plan.createdBy}` : ''}. Day 1 opens on the date you pick. After that, the next day opens when the student finishes the whole day.`;
       $('pgHint').textContent = ''; $('pgHint').className = 'cd-hint';
       $('pgSearch').value = '';
       const t = new Date(); $('pgStart').value = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
@@ -35249,6 +35249,22 @@ function scWire(){
 .qsp-main{flex:1}
 .qsp-main .pl-lock{display:block;margin-top:6px;padding:7px 10px;border-radius:10px;background:var(--accent-wash);color:var(--text, inherit);font-size:.82rem;line-height:1.35}
 .qsp-main .pl-lock b{display:inline;font-size:inherit}
+.qsp{align-items:flex-start}
+.pd{display:block;margin:14px 0 0 -66px;color:var(--text)}
+.pd-strip{display:flex;gap:6px;margin-bottom:12px}
+.pd-strip i{flex:1 1 0;min-width:0;max-width:62px;font-style:normal;font-weight:700;font-size:.86rem;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted)}
+.pd-strip i::before{content:none}
+.pd-strip small{order:2;font-size:.6rem;font-weight:600;white-space:nowrap}
+.pd-strip i{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:7px 0 5px;line-height:1.1}
+.pd-strip i.ok{background:rgba(34,197,139,.14);border-color:rgba(34,197,139,.4);color:#22c58b}
+.pd-strip i.now{background:var(--signal);border-color:var(--signal);color:#fff}
+.pd-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:4px}
+.pd-h b{font-size:1rem}.pd em{font-style:normal;color:var(--muted);font-size:.8rem;font-weight:600}
+.pd-i{display:flex;align-items:center;gap:9px;padding:7px 0;border-top:1px solid var(--line);font-size:.9rem;overflow-wrap:anywhere}
+.pd-i em{margin-left:auto;color:#22c58b}
+.pd-i u{text-decoration:none;flex:0 0 20px;height:20px;border-radius:50%;border:2px solid var(--muted);display:grid;place-items:center;font-size:.72rem;font-weight:800;box-sizing:border-box}
+.pd-go{margin-left:auto;flex:0 0 auto;background:var(--signal);color:#fff;border:0;border-radius:10px;font:inherit;font-size:.8rem;font-weight:700;padding:6px 14px;cursor:pointer}
+.pd-i.ok{color:var(--muted)}.pd-i.ok u{background:#22c58b;border-color:#22c58b;color:#fff}
 </style>
 <script>
 (function(){
@@ -35273,6 +35289,9 @@ function scWire(){
   }
   const t = h => { const d = new Date(h.publishAt || h.ts || 0).getTime(); return isNaN(d) ? 0 : d; };
   function ordered(k){ return [...(reg.get(k) || new Map()).values()].sort((a,b) => t(a) - t(b) || new Date(a.ts||0) - new Date(b.ts||0)); }
+  // A plan day = all its homeworks with the same date. The whole day opens together.
+  const dayMemo = new Map();
+  const dayKey = h => { const v = h.publishAt || h.ts || ''; if(!dayMemo.has(v)){ const d = new Date(v); dayMemo.set(v, isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' })); } return dayMemo.get(v); };
   // true = open now, false = locked, null = use the normal date rule
   window.planGate = function(hw){
     if(!counts(hw)) return null;
@@ -35280,17 +35299,21 @@ function scWire(){
     if(hw.status === 'completed') return true;
     if(resting(hw)) return false;
     const list = ordered(keyOf(hw));
-    const i = list.findIndex(h => h.status !== 'completed');
-    if(i < 0 || list[i].id !== hw.id) return false;   // an earlier one isn't finished yet
-    return i === 0 ? null : true;                       // first one waits for its start date
+    const first = list.find(h => h.status !== 'completed');
+    if(!first || dayKey(first) !== dayKey(hw)) return false;     // an earlier day isn't finished yet
+    return dayKey(list[0]) === dayKey(hw) ? null : true;         // Day 1 waits for its start date
+  };
+  window.planDayNo = function(hw){
+    if(!counts(hw)) return null;
+    return [...new Set(ordered(keyOf(hw)).map(dayKey))].indexOf(dayKey(hw)) + 1 || null;
   };
   window.planNote = rows => note(rows);
   // The moment this homework really opened for the student.
   window.hwOpenedAt = function(h){
     const base = h.publishAt || h.ts || null;
     if(!counts(h)) return base;
-    const list = ordered(keyOf(h)), i = list.findIndex(x => x.id === h.id);
-    const prev = i > 0 ? list[i - 1].submittedAt : null;
+    const mine = dayKey(h), before = ordered(keyOf(h)).filter(x => dayKey(x) < mine);
+    const prev = before.length ? before.map(x => x.submittedAt).filter(Boolean).sort().pop() || null : null;
     const at = prev || base;
     return h.submittedAt && at && new Date(at) > new Date(h.submittedAt) ? h.submittedAt : at;
   };
@@ -35312,7 +35335,10 @@ function scWire(){
       if(!k.startsWith(pre)) return;
       const list = ordered(k), done = list.filter(h => h.status === 'completed').length;
       const i = list.findIndex(h => h.status !== 'completed');
-      out.push({ plan: k.slice(pre.length), total: list.length, done,
+      const days = []; list.forEach(h => { const d = dayKey(h); let x = days[days.length - 1]; if(!x || x.key !== d) days.push(x = { key: d, items: [] }); x.items.push(h); });
+      days.forEach((x, n) => { x.no = n + 1; x.done = x.items.filter(h => h.status === 'completed').length; });
+      const di = days.findIndex(x => x.done < x.items.length);
+      out.push({ days, day: di >= 0 ? days[di] : null, nextDay: di >= 0 ? days[di + 1] || null : null, plan: k.slice(pre.length), total: list.length, done,
         current: i >= 0 ? list[i] : null, next: i >= 0 ? list[i + 1] || null : null,
         currentOpen: i >= 0 ? isHomeworkPublished(list[i]) : false });
     });
@@ -35335,6 +35361,11 @@ function scWire(){
   hook('dbGetAllByIdPrefix', a => a[0] === 'homework' ? (a[1] === 'idx-' ? 'all' : null) : undefined);
   hook('dbGetWhere', a => a[0] === 'homework' ? (a[1] === 'username' ? String(a[2] || '') : null) : undefined);
 
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.pd-go'); if(!b) return;
+    const row = [...document.querySelectorAll('#hwList .hw-row')].find(r => r.dataset.hwid === b.dataset.hw), go = row && row.querySelector('button');
+    if(go) go.click();
+  });
   // One line for the "Your plan" card on the student's Homework page.
   const esc2 = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   window.planStatusLine = function(username, g){
@@ -35345,8 +35376,12 @@ function scWire(){
       const d = new Date(p.current.publishAt);
       return ` · <span class="pl-lock">📅 starts ${isNaN(d) ? 'soon' : esc2(d.toLocaleDateString(undefined,{weekday:'long', day:'numeric', month:'short'}))}</span>`;
     }
-    if(!p.next) return ` · <span class="pl-lock">⭐ last one — finish “${esc2(p.current.title)}” to complete the plan</span>`;
-    return `<span class="pl-lock">🔒 Next: <b>${esc2(p.next.title)}</b> — opens as soon as you finish “${esc2(p.current.title)}”</span>`;
+    const left = p.day.items.length - p.day.done;
+    const from = Math.max(0, Math.min(p.day.no - 3, p.days.length - 7)), strip = p.days.slice(from, from + 7);
+    return `<span class="pd"><span class="pd-strip">${strip.map(d => `<i class="${d.no < p.day.no ? 'ok' : d.no === p.day.no ? 'now' : ''}">${d.no < p.day.no ? '✓' : d.no === p.day.no ? d.no : '🔒'}<small>Day ${d.no}</small></i>`).join('')}</span>
+      <span class="pd-h"><b>Day ${p.day.no} of ${p.days.length}</b><em>${p.day.done} of ${p.day.items.length} done</em></span>
+      ${p.day.items.map(h => `<span class="pd-i${h.status === 'completed' ? ' ok' : ''}"><u>${h.status === 'completed' ? '✓' : ''}</u>${esc2(h.title || 'Homework')}${h.status === 'completed' && h.score && typeof h.score.pct === 'number' ? `<em>${h.score.pct}%</em>` : ''}${h.status === 'completed' ? '' : `<button type="button" class="pd-go" data-hw="${esc2(h.id)}">Start</button>`}</span>`).join('')}
+      <span class="pl-lock">${p.nextDay ? `🔒 <b>Day ${p.nextDay.no}</b> · ${p.nextDay.items.length} homework${p.nextDay.items.length === 1 ? '' : 's'} — opens when you finish ${left === 1 ? 'this last one' : `the ${left} left`}` : '⭐ This is the last day of your plan!'}</span></span>`;
   };
 })();
 </script>
@@ -35388,6 +35423,7 @@ html.is-app.app-in .apptabs{display:grid;grid-template-columns:repeat(5,1fr);pos
 .apptabs em[hidden]{display:none}.apptabs em.dot{min-width:10px;width:10px;height:10px;padding:0;top:3px}
 /* page */
 html.is-app #studentDashboard{padding:14px 14px calc(96px + env(safe-area-inset-bottom)) !important;margin:0;max-width:none;width:100%;box-sizing:border-box}
+html.is-app[data-apptab]:not([data-apptab="tabOverview"]) .dash-main .pn-card{display:none}
 html.is-app .dash-shell{display:block}html.is-app .dash-main{min-width:0}
 html.is-app .session-reminder{border-radius:20px;margin:0 0 14px;padding:16px;flex-wrap:wrap}
 html.is-app .session-reminder > .btn{flex:1 0 100%;margin:0;justify-content:center;border-radius:14px}
@@ -35706,6 +35742,7 @@ html.is-app #adminOverlay:has(#adminDash.open),html.is-app #coordDesk,html.is-ap
 html.is-app #adminOverlay:has(#adminDash.open) > .admin-bar,html.is-app #coordDesk > .admin-bar,html.is-app #tutorDesk > .admin-bar,html.is-app #coordDesk .cd-tabs,html.is-app #tutorDesk .cd-tabs,html.is-app .adm-head,html.is-app .adm-side,html.is-app .adm-backdrop,html.is-app #cdRefresh,html.is-app #tdRefresh,html.is-app #cdHello,html.is-app #tdHello,html.is-app #cdDate,html.is-app #tdDate{display:none !important}
 html.is-app #adminDash.adm2,html.is-app .cd-wrap{padding:14px 14px 20px;margin:0;max-width:none;width:100%;box-sizing:border-box}
 html.is-app .adm-shell{display:block}
+html.is-app[data-stp]:not([data-stp="today"]) #coordDesk .pn-card,html.is-app[data-stp]:not([data-stp="asdShowProgressBtn"]) #assistantDashModal .pn-card{display:none}
 html.is-app .cd-head{margin:0 0 14px;display:block}html.is-app .cd-head-actions{display:block}
 html.is-app #cdSearch{display:block;max-width:none !important;width:100% !important;box-sizing:border-box;height:46px;border-radius:15px;font-size:1rem}
 html.is-app[data-st="tutorDesk"] #tutorDesk .cd-head{display:none}
@@ -35795,13 +35832,14 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
 
   const mk = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html || ''; document.body.appendChild(d); return d; };
   const bar = mk('appbar st', `<img class="ab-pic" src="/app-192.png" alt=""><div class="ab-tx"><b></b><span></span></div><button type="button" aria-label="Refresh">${S(I.ref, 20)}</button>`), tabs = mk('apptabs st'), more = mk('appmore st');
-  let cur = null, page = null, sig = '', back = false;
+  let cur = null, page = null, sig = '', back = false, want = null;
+  window.__stGo = k => { want = k; later(); };
   const desk = () => DESKS[cur], isMore = () => root.classList.contains('st-more');
   function draw(){
     const id = Object.keys(DESKS).find(k => $(k) && DESKS[k].open()) || null;
     if(id !== cur){
       cur = id; page = null; sig = ''; root.classList.toggle('st-on', !!id); root.classList.remove('st-more');
-      if(id){ root.dataset.st = id; if(id === 'assistantDashModal') asdCur = 'asdShowProgressBtn'; history.pushState({ st: null }, ''); } else delete root.dataset.st;
+      if(id){ root.dataset.st = id; if(id === 'assistantDashModal') asdCur = 'asdShowProgressBtn'; history.pushState({ st: null }, ''); setTimeout(() => window.dispatchEvent(new Event('st-desk')), 0); } else delete root.dataset.st;
     }
     if(!id) return;
     root.classList.toggle('st-cover', [...document.querySelectorAll('.modal-overlay.open,.ep-ov,.ep-pad,.pdfv,.idea-sheet.open,.blank-check')].some(x => x.id !== 'assistantDashModal' && x.offsetHeight > 0 && getComputedStyle(x).visibility !== 'hidden' && getComputedStyle(x).pointerEvents !== 'none'));
@@ -35811,6 +35849,8 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
       if(page !== null) desk().scroll().scrollTo(0, 0);
       page = on.k;
     }
+    root.dataset.stp = page || '';
+    if(want && items.some(i => i.k === want)){ const k = want; want = null; setTimeout(() => open(k), 0); }
     const rest = items.filter(i => !main.includes(i.k)), dot = rest.some(i => i.badge);
     const s = JSON.stringify([id, isMore(), page, items.map(i => [i.k, i.badge]), desk().name()]); if(s === sig) return; sig = s;
     const home = !isMore() && on && on.k === main[0], h = new Date().getHours();
@@ -35875,7 +35915,8 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
 .pn-card{display:flex;align-items:center;gap:13px;margin:0 0 16px;padding:14px;border-radius:20px;border:1px solid var(--line);background:var(--panel)}
 .pn-card i{flex:0 0 46px;height:46px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(135deg,#f59e0b,#ef6c3a);color:#fff}
 .pn-card div{flex:1;min-width:0}.pn-card b{display:block;font-size:.98rem}.pn-card span{display:block;color:var(--muted);font-size:.81rem;line-height:1.35;margin-top:2px}
-.pn-card .btn{flex:0 0 auto;padding:10px 15px;font-size:.86rem}
+.pn-card .btn{flex:0 0 auto;width:auto !important;margin:0 !important;padding:10px 15px;font-size:.86rem}
+html.is-app #assistantDashModal .modal-box > .pn-card{padding:14px;margin:0 0 16px}
 .pn-card .pn-x{background:none;border:0;color:var(--muted);font-size:1.1rem;align-self:flex-start;padding:4px;margin:-6px -6px 0 -4px}
 .am-l .pn-st{margin-left:auto;font-size:.8rem;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 11px}
 .am-l .pn-st.on{color:#22c58b;border-color:#22c58b}
@@ -35893,8 +35934,18 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
     const j = await r.json().catch(() => ({})); if(!r.ok) throw new Error(j.error || r.status); return j;
   };
   const raw = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-  const me = () => (typeof currentStudent !== 'undefined' && currentStudent) || null;
-  const isOn = () => can && Notification.permission === 'granted' && get(LS) === 'on';
+  const WHO = 'mi-push-who', staffRoles = ['coordinator', 'academic', '', null, undefined];
+  // The signed-in person: a student, a staff account, or the main admin.
+  function me(){
+    if(typeof currentStudent !== 'undefined' && currentStudent) return { kind: 'student', name: currentStudent.username, hash: async () => currentStudent.passwordHash || '' };
+    if(currentAdminRole === 'admin') return { kind: 'admin', name: 'admin', hash: () => sha('admin|' + ADMIN_PASSCODE) };
+    const a = currentAssistantAccount;
+    if(a && staffRoles.includes(a.role)) return { kind: 'staff', name: a.username, hash: async () => a.passwordHash || '' };
+    return null;
+  }
+  const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const id = m => m.kind + ':' + String(m.name).trim().toLowerCase();
+  const isOn = () => { const m = me(); return !!m && can && Notification.permission === 'granted' && get(LS) === 'on' && (get(WHO) ? get(WHO) === id(m) : m.kind === 'student'); };
   async function connect(){
     const reg = await navigator.serviceWorker.ready, key = (await call({ action: 'key' })).key;
     let sub = await reg.pushManager.getSubscription();
@@ -35903,15 +35954,16 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
       if(a.length !== b.length || a.some((x, i) => x !== b[i])){ await sub.unsubscribe(); sub = null; }
     }
     if(!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw(key) });
-    await call({ action: 'on', username: me().username, hash: me().passwordHash || '', sub: sub.toJSON() });
-    set(LS, 'on');
+    const m = me();
+    await call({ action: 'on', kind: m.kind, username: m.name, hash: await m.hash(), sub: sub.toJSON() });
+    set(LS, 'on'); set(WHO, id(m));
   }
   async function disconnect(mark){
     try{
       const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
       if(sub){ await call({ action: 'off', endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
     }catch(e){}
-    set(LS, mark);
+    set(LS, mark); set(WHO, null);
   }
   function info(title, steps, note){
     $('appSheetT').textContent = title; $('appSteps').innerHTML = steps.map(x => `<li><div>${x}</div></li>`).join(''); $('appNote').textContent = note || ''; $('appSheet').hidden = false;
@@ -35930,27 +35982,33 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
     if(btn){ btn.disabled = false; btn.textContent = old; }
     card(); row();
   }
+  const ABOUT = { student: 'Sessions, new recordings, homework and answers.', admin: 'New registrations and payments.', coordinator: 'Attendance to take and students who are stuck.', academic: 'When one of your students asks a question.' };
   function card(){
     document.querySelectorAll('.pn-card').forEach(x => x.remove());
-    if(!me() || !can || isOn() || get(LS) === 'off' || Number(get('mi-push-hide') || 0) > Date.now()) return;
-    const q = document.querySelector('.appq'); if(!q) return;
+    const m = me(), hide = 'mi-push-hide' + (m && m.kind !== 'student' ? '-' + m.kind : '');
+    if(!m || !can || isOn() || (get(LS) === 'off' && m.kind === 'student') || Number(get(hide) || 0) > Date.now()) return;
+    const role = m.kind === 'staff' ? (cdIsCoordinator(currentAssistantAccount) ? 'coordinator' : 'academic') : m.kind;
+    const spot = { student: ['.appq', 'after'], admin: ['#adminOverviewPanel', 'prepend'], coordinator: ['#cdDueBanner', 'before'], academic: ['#assistantDashContent', 'before'] }[role], q = document.querySelector(spot[0]); if(!q) return;
     const d = document.createElement('div'); d.className = 'pn-card';
-    d.innerHTML = `<i>${bell}</i><div><b>Turn on notifications</b><span>Sessions, new recordings, homework and answers.</span></div><button type="button" class="btn btn-primary">Turn on</button><button type="button" class="pn-x" aria-label="Hide">×</button>`;
+    d.innerHTML = `<i>${bell}</i><div><b>Turn on notifications</b><span>${ABOUT[role]}</span></div><button type="button" class="btn btn-primary">Turn on</button><button type="button" class="pn-x" aria-label="Hide">×</button>`;
     d.querySelector('.btn').onclick = e => turnOn(e.currentTarget);
-    d.querySelector('.pn-x').onclick = () => { set('mi-push-hide', String(Date.now() + 5 * 864e5)); card(); };
-    q.after(d);
+    d.querySelector('.pn-x').onclick = () => { set(hide, String(Date.now() + 5 * 864e5)); card(); };
+    q[spot[1]](d);
   }
   // On/off switch on the More page.
   function row(){
-    const l = document.querySelector('.appmore .am-l'); if(!l) return;
+    document.querySelectorAll('.appmore .am-l').forEach(l => { if(l.offsetParent !== null || !l.closest('.st')) rowIn(l); });
+  }
+  function rowIn(l){
+    if(!me()){ const x = l.querySelector('[data-pn]'); if(x) x.remove(); return; }
     let b = l.querySelector('[data-pn]');
     if(!b){ b = document.createElement('button'); b.type = 'button'; b.dataset.pn = '1'; l.prepend(b);
       b.onclick = async () => { if(isOn()){ if(!confirm('Turn off notifications?')) return; b.disabled = true; await disconnect('off'); b.disabled = false; row(); } else turnOn(); }; }
     b.innerHTML = `${bell.replace(/23/g, '21')}Notifications<span class="pn-st${isOn() ? ' on' : ''}">${isOn() ? 'On' : 'Off'}</span>`;
   }
-  const box = document.querySelector('.appmore'); if(box) new MutationObserver(() => { if(!box.querySelector('[data-pn]')) row(); }).observe(box, { childList: true });
+  document.querySelectorAll('.appmore').forEach(box => new MutationObserver(() => { const l = box.querySelector('.am-l'); if(l && !l.querySelector('[data-pn]')) rowIn(l); }).observe(box, { childList: true }));
   // Tapping a notification opens the right page.
-  const go = t => { const b = /^tab[A-Za-z]+$/.test(t || '') && document.querySelector(`.dash-tab-btn[data-dashtab="${t}"]`); if(b && me()) b.click(); };
+  const go = t => { if(/^st-/.test(t || '')) return window.__stGo && window.__stGo(t.slice(3)); const b = /^tab[A-Za-z]+$/.test(t || '') && document.querySelector(`.dash-tab-btn[data-dashtab="${t}"]`); if(b && currentStudent) b.click(); };
   if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.openTab) go(e.data.openTab); });
   const applied = window.applySignedInState;
   window.applySignedInState = function(...a){
@@ -35961,9 +36019,16 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
     card(); if(navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
     return r;
   };
+  // Staff: offer it on their first page, and keep the phone linked while they use the app.
+  let linked = '';
+  window.addEventListener('st-desk', () => { card(); const m = me(); if(m && isOn() && linked !== id(m)){ linked = id(m); connect().catch(e => console.warn('notifications', e)); } });
+  const cold = (location.hash.match(/go=st-([A-Za-z]+)/) || [])[1];
+  if(cold){ history.replaceState(history.state, '', location.pathname + location.search); go('st-' + cold); }
+  const staffForget = window.appStaffForget;
+  window.appStaffForget = function(){ staffForget(); if(can && get(LS) === 'on' && String(get(WHO)).startsWith('staff:')) disconnect(null); };
   // Logging out stops this phone getting that student's notifications.
   const forget = window.appForget;
-  window.appForget = function(){ forget(); if(can && get(LS) === 'on') window.__pushOff = disconnect(null); };
+  window.appForget = function(){ forget(); if(can && get(LS) === 'on' && !/^(admin|staff):/.test(get(WHO) || '')) window.__pushOff = disconnect(null); };
 })();
 </script>
 </body>
