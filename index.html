@@ -13,7 +13,12 @@
 <meta name="description" content="Learn math in an easy way with Mr. Mohamed Ibrahim. Online EST, SAT and ACT math courses with live sessions, recordings, homework and practice exams.">
 <link rel="canonical" href="https://mrmohamedibrahim.com/">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon.png">
-<link rel="apple-touch-icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<script>try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && /^(\?app=1)?$/.test(location.search)){ document.documentElement.classList.add('is-app'); if(localStorage.getItem('mi-app-user')) document.documentElement.classList.add('app-wait'); } }catch(e){}</script>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mr. Mohamed">
 <meta name="robots" content="max-image-preview:large">
 <!-- Picture shown by Google, WhatsApp, Facebook and Instagram -->
 <meta property="og:type" content="website">
@@ -22031,6 +22036,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       return;
     }
     currentStudent = result.student;
+    if(typeof appRemember === 'function') appRemember(result.student);
     applySignedInState();
     closeAuthModal();
     signinForm.reset();
@@ -22078,7 +22084,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Device';
     const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung'
       : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
-    return `${os} · ${br}`;
+    return `${os} · ${typeof isPhoneApp === 'function' && isPhoneApp() ? 'App' : br}`;
   }
 
   async function recordStudentAccess(username, kind){
@@ -22117,8 +22123,17 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     const since = Date.now() - SHARING_WINDOW_DAYS * 864e5;
     const history = (Array.isArray(student.loginHistory) ? student.loginHistory : [])
       .filter(h => h && h.ts && new Date(h.ts).getTime() >= since)
-      .sort((a,b)=> new Date(a.ts) - new Date(b.ts));
+      .sort((a,b)=> new Date(a.ts) - new Date(b.ts))
+      .map(h => ({ ...h }));
     if(history.length === 0) return null;
+    // On iPhone the installed app keeps its own id, so the app and the browser
+    // on one phone look like two devices. Pair one app with one browser of the same system.
+    const paired = new Set();
+    [...new Set(history.filter(h => / · App$/.test(h.label || '')).map(h => h.dev).filter(Boolean))].forEach(appDev => {
+      const os = (history.find(h => h.dev === appDev).label || '').split(' · ')[0];
+      const mate = history.slice().reverse().find(h => h.dev && h.dev !== appDev && !paired.has(h.dev) && !/ · App$/.test(h.label || '') && (h.label || '').split(' · ')[0] === os);
+      if(mate){ const m = mate.dev; paired.add(m); history.forEach(h => { if(h.dev === appDev) h.dev = m; }); }
+    });
     const devs = [...new Set(history.map(h => h.dev).filter(Boolean))];
     const ips = [...new Set(history.map(h => h.ip).filter(Boolean))];
 
@@ -22363,6 +22378,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       oldBtns.forEach((b, i) => { if(i > 0) b.remove(); });
       pill.querySelector('#logoutBtn').addEventListener('click', ()=>{
         currentStudent = null;
+        if(typeof appForget === 'function') appForget();
         location.reload();
       });
       pill.querySelector('#myScoresBtn').addEventListener('click', ()=>{
@@ -35323,6 +35339,324 @@ function scWire(){
     if(!p.next) return ` · <span class="pl-lock">⭐ last one — finish “${esc2(p.current.title)}” to complete the plan</span>`;
     return `<span class="pl-lock">🔒 Next: <b>${esc2(p.next.title)}</b> — opens as soon as you finish “${esc2(p.current.title)}”</span>`;
   };
+})();
+</script>
+
+<!-- ============ PHONE APP LOOK (only inside the installed app) ============ -->
+<style>
+.appw,.appbar,.apptabs,.appmore{display:none}
+html.is-app{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent;scroll-behavior:auto}
+html.is-app #siteHeader,html.is-app footer,html.is-app .wa-fab,html.is-app .wa-card,html.is-app main > section:not(#studentDashboard):not(#paymentPage),html.is-app .sn-rail,html.is-app .dash-sidebar,html.is-app .dash-refresh-bar,html.is-app #studentDashboard > .section-head,html.is-app .app-card{display:none !important}
+html.is-app body{padding:0}
+/* welcome + loading */
+html.is-app:not(.app-in) .appw{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;box-sizing:border-box;padding:calc(24px + env(safe-area-inset-top)) 24px calc(22px + env(safe-area-inset-bottom));text-align:center;background:radial-gradient(120% 60% at 50% 0%,var(--accent-wash),transparent 70%),var(--ink)}
+.appw .aw-top{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.appw img{width:132px;height:132px;border-radius:34px;background:#fff;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.appw h1{font-size:1.75rem;margin:26px 0 6px;letter-spacing:-.02em}
+.appw p{color:var(--muted);margin:0;font-size:1rem}
+.appw .aw-btns{width:100%;max-width:420px;display:grid;gap:12px}
+.appw .aw-btns .btn{width:100%;height:54px;border-radius:16px;font-size:1.02rem;justify-content:center}
+.appw .aw-staff{display:flex;gap:22px;justify-content:center;margin-top:8px}
+.appw .aw-staff button{background:none;border:0;color:var(--muted);font:inherit;font-size:.86rem;padding:10px}
+.appw .aw-spin{display:none;width:30px;height:30px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--signal);margin-top:30px;animation:awsp .8s linear infinite}
+@keyframes awsp{to{transform:rotate(360deg)}}
+html.app-wait .appw .aw-spin{display:block}html.app-wait .appw .aw-btns{visibility:hidden}
+/* top bar */
+html.is-app.app-in .appbar{display:flex;align-items:center;gap:10px;position:sticky;top:0;box-sizing:border-box;z-index:110;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--ink);border-bottom:1px solid var(--line)}
+.appbar .ab-pic{width:40px;height:40px;border-radius:12px;background:#fff;flex:0 0 40px}
+.appbar .ab-tx{flex:1;min-width:0}
+.appbar .ab-tx b{display:block;font-size:1.16rem;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appbar .ab-tx span{display:block;color:var(--muted);font-size:.78rem}
+.appbar button{width:42px;height:42px;border-radius:50%;border:0;background:var(--panel-2);color:var(--text);display:grid;place-items:center;flex:0 0 42px}
+.appbar button.go svg{animation:awsp .8s linear infinite}
+/* bottom tabs */
+html.is-app.app-in .apptabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:120;background:var(--panel);border-top:1px solid var(--line);padding:7px 6px calc(7px + env(safe-area-inset-bottom))}
+.apptabs button{position:relative;background:none;border:0;color:var(--muted);font:inherit;font-size:.7rem;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;padding:0;user-select:none;-webkit-user-select:none}
+.apptabs button i{display:grid;place-items:center;width:56px;height:30px;border-radius:16px;transition:background .15s}
+.apptabs button.on{color:var(--signal)}.apptabs button.on i{background:var(--accent-wash)}
+.apptabs button:active i,.appmore .am-i:active,.appq button:active{transform:scale(.94)}
+.apptabs em{position:absolute;top:-1px;left:calc(50% + 7px);min-width:18px;height:18px;border-radius:9px;background:#e5484d;color:#fff;font-style:normal;font-size:.66rem;line-height:18px;padding:0 5px;box-sizing:border-box}
+.apptabs em[hidden]{display:none}.apptabs em.dot{min-width:10px;width:10px;height:10px;padding:0;top:3px}
+/* page */
+html.is-app #studentDashboard{padding:14px 14px calc(96px + env(safe-area-inset-bottom)) !important;margin:0;max-width:none;width:100%;box-sizing:border-box}
+html.is-app .dash-shell{display:block}html.is-app .dash-main{min-width:0}
+html.is-app .session-reminder{border-radius:20px;margin:0 0 14px;padding:16px;flex-wrap:wrap}
+html.is-app .session-reminder > .btn{flex:1 0 100%;margin:0;justify-content:center;border-radius:14px}
+html.is-app .dash-tab-panel:not(#tabOverview) > .hw-section-title:first-child{display:none}
+html.is-app .dash-tab-panel.active{animation:apin .18s ease-out}
+@keyframes apin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html.is-app[data-apptab]:not([data-apptab="tabOverview"]) #sessionReminder,html.is-app[data-apptab]:not([data-apptab="tabOverview"]) .appq{display:none !important}
+.appq{display:none}
+html.is-app .appq{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px}
+.appq button{background:none;border:0;color:var(--text);font:inherit;font-size:.74rem;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:7px;padding:4px 0}
+.ap-ic{width:54px;height:54px;border-radius:18px;display:grid;place-items:center;color:#fff}
+html.is-app #dailyMistakeSummary .hw-row{gap:8px 10px}
+html.is-app #dailyMistakeSummary .hw-row .hw-date{flex:1 0 100%;width:auto;min-width:0}
+html.is-app #dailyMistakeSummary .hw-row .hw-title{flex:1 1 auto !important;min-width:0}
+html.is-app #dailyMistakeSummary .hw-row .tag-pill{white-space:nowrap}
+html.is-app #dailyMistakeSummary .retake-day-btn{flex:1 0 100%;justify-content:center;border-radius:12px}
+html.is-app .dash-tab-panel i > small{font-size:.5rem;letter-spacing:0}
+/* more */
+html.is-app.app-more .appmore{display:block;position:fixed;inset:0;z-index:105;overflow:auto;background:var(--ink);padding:calc(76px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));animation:apin .18s ease-out}
+.am-user{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px;margin-bottom:18px}
+.am-user i{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#4c6fff,#8b5cf6);color:#fff;font-style:normal;font-weight:700;font-size:1.15rem;flex:0 0 48px}
+.am-user b{display:block}.am-user span{color:var(--muted);font-size:.84rem}
+.am-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.am-i{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px 6px 12px;color:var(--text);font:inherit;font-size:.79rem;font-weight:600;line-height:1.25;display:flex;flex-direction:column;align-items:center;gap:9px}
+.am-i em{position:absolute;top:10px;right:10px;width:10px;height:10px;border-radius:50%;background:#e5484d}
+.am-l{background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.am-l button{width:100%;display:flex;align-items:center;gap:13px;background:none;border:0;border-top:1px solid var(--line);color:var(--text);font:inherit;font-size:.96rem;padding:15px 16px;text-align:left}
+.am-l button:first-child{border-top:0}.am-l button.out{color:#ff6369}
+/* sign-in opens as a full app page */
+html.is-app #authModal{padding:0;background:var(--ink)}
+html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min-height:100dvh;max-height:none;border:0;border-radius:0;box-shadow:none;background:transparent;padding:calc(64px + env(safe-area-inset-top)) 22px calc(30px + env(safe-area-inset-bottom));box-sizing:border-box}
+</style>
+<script>
+(function(){
+  if(!document.documentElement.classList.contains('is-app')) return;
+  const root = document.documentElement, $ = id => document.getElementById(id);
+  const vp = document.querySelector('meta[name=viewport]'); if(vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
+  const S = (d, n) => `<svg width="${n || 24}" height="${n || 24}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I = {
+    home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>', hw:'<path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2zM4 19a2 2 0 0 1 2-2h13M9 7h6"/>',
+    rec:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', exam:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2h6v4H9zM9 13l2 2 4-4"/>',
+    more:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+    skill:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>', miss:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>', cup:'<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 21h8"/>',
+    chat:'<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/>', graph:'<path d="M4 4v16h16M7 15l4-5 3 3 5-7"/>', plan:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',
+    pdf:'<path d="M6 2h8l5 5v15H6zM14 2v5h5M9 13h6M9 17h6"/>', zoom:'<rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 11l7-4v10l-7-4z"/>', aim:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    pay:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/>', star:'<path d="M12 3l3 6 6 1-4.500 4.300 1 6.200-5.500-3-5.500 3 1-6.200L3 10l6-1z"/>', ref:'<path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5"/>', out:'<path d="M9 4H5v16h4M15 8l4 4-4 4M19 12H9"/>'
+  };
+  const T = { tabOverview:['Home','home'], tabHw:['Homework','hw'], tabRecordings:['Recordings','rec'], tabExams:['Exams','exam'], tabSkills:['Skills','skill','#6d5dfc'], tabMistakes:['Mistakes','miss','#e5484d'],
+    tabWeakPoints:['Weak points','aim','#f0762b'], tabSessionPdfs:['Session PDFs','pdf','#0ea5a4'], tabAssistantChat:['Assistant chat','chat','#2f80ed'], tabZoomChat:['Zoom chatting','zoom','#3b6ef6'],
+    tabLeaderboard:['Leaderboard','cup','#d99a00'], tabGraph:['Graphing tool','graph','#12a150'], tabPlanner:['Study planner','plan','#a24cf0'], tabPayments:['Payments','pay','#5b6b8c'], tabCompetition:['Champions League','star','#d6409f'] };
+  const main = ['tabOverview','tabHw','tabRecordings','tabExams'];
+  const tile = k => `<div class="ap-ic" style="background:${T[k][2]}">${S(I[T[k][1]])}</div>`;
+  const mk = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
+  const site = $('mainSiteWrap') || document.body;
+
+  const welcome = mk('appw', `<div class="aw-top"><img src="/app-512.png" alt=""><h1>Welcome 👋</h1><p>Learn math in an easy way</p><div class="aw-spin"></div></div>
+    <div class="aw-btns"><button type="button" class="btn btn-primary" data-w="signinForm">Sign in</button><button type="button" class="btn btn-ghost" data-w="registerForm">Create account</button>
+    <div class="aw-staff"><button type="button" data-s=".open-assistant-auth-btn">Staff login</button><button type="button" data-s=".open-admin-btn">Admin</button></div></div>`);
+  const bar = mk('appbar', `<img class="ab-pic" src="/app-192.png" alt=""><div class="ab-tx"><b></b><span></span></div><button type="button" aria-label="Refresh">${S(I.ref, 20)}</button>`);
+  const tabs = mk('apptabs', main.map(k => `<button type="button" data-t="${k}"><i>${S(I[T[k][1]])}</i>${T[k][0] === 'Recordings' ? 'Videos' : T[k][0]}${k === 'tabHw' ? '<em hidden></em>' : ''}</button>`).join('') + `<button type="button" data-t="more"><i>${S(I.more)}</i>More<em class="dot" hidden></em></button>`);
+  const more = mk('appmore', '');
+  site.prepend(welcome, bar); site.append(more, tabs);
+  const quick = mk('appq', ['tabSkills','tabMistakes','tabSessionPdfs','tabAssistantChat'].map(k => `<button type="button" data-t="${k}">${tile(k)}${k === 'tabSessionPdfs' ? 'PDFs' : k === 'tabAssistantChat' ? 'Ask' : T[k][0]}</button>`).join(''));
+  const rem = $('sessionReminder'); if(rem) rem.after(quick);
+
+  welcome.addEventListener('click', e => {
+    const w = e.target.closest('[data-w]'), s = e.target.closest('[data-s]');
+    if(w) openAuthModal(w.dataset.w);
+    if(s) document.querySelector(s.dataset.s).click();
+  });
+  const btnOf = k => document.querySelector(`.dash-tab-btn[data-dashtab="${k}"]`);
+  let cur = 'tabOverview', fromBack = false;
+  function paint(){
+    const isMore = root.classList.contains('app-more');
+    root.dataset.apptab = cur;
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', isMore ? b.dataset.t === 'more' : b.dataset.t === cur || (b.dataset.t === 'more' && !main.includes(cur))));
+    const h = new Date().getHours(), home = cur === 'tabOverview' && !isMore;
+    bar.querySelector('b').textContent = isMore ? 'More' : home ? `Hi, ${currentStudent ? currentStudent.username : ''} 👋` : T[cur] ? T[cur][0] : '';
+    const sub = bar.querySelector('span'); sub.textContent = home ? (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (currentStudent && currentStudent.course ? ' · ' + currentStudent.course : '') : '';
+    sub.style.display = home ? '' : 'none';
+  }
+  function showMore(){
+    const dot = chatOn();
+    more.innerHTML = `<div class="am-user"><i>${esc((currentStudent.username || '?').charAt(0).toUpperCase())}</i><div><b>${esc(currentStudent.username)}</b><span>${esc(currentStudent.course || '')}</span></div></div>
+      <div class="am-g">${Object.keys(T).filter(k => !main.includes(k) && btnOf(k) && btnOf(k).style.display !== 'none').map(k => `<button type="button" class="am-i" data-t="${k}">${tile(k)}${T[k][0]}${k === 'tabAssistantChat' && dot ? '<em></em>' : ''}</button>`).join('')}</div>
+      <div class="am-l"><button type="button" data-a="wa">${S(I.chat, 21)}Message us on WhatsApp</button><button type="button" data-a="theme">${S(I.sun, 21)}Light / dark mode</button><button type="button" data-a="out" class="out">${S(I.out, 21)}Log out</button></div>`;
+    root.classList.add('app-more'); more.scrollTop = 0; paint();
+    history.pushState({ app: 'more' }, '');
+  }
+  function go(k){ const b = btnOf(k); if(b) b.click(); }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.apptabs [data-t],.appq [data-t],.appmore [data-t]');
+    if(b){ if(b.dataset.t === 'more'){ if(!root.classList.contains('app-more')) showMore(); } else go(b.dataset.t); return; }
+    const a = e.target.closest('.appmore [data-a]'); if(!a) return;
+    if(a.dataset.a === 'wa') window.open('https://wa.me/201093875919?text=' + encodeURIComponent('Hi, I have a question about my account'), '_blank', 'noopener');
+    if(a.dataset.a === 'theme') document.querySelector('[data-theme-toggle]').click();
+    if(a.dataset.a === 'out' && confirm('Log out of the app?')){ appForget(); location.reload(); }
+  });
+  // Any part of the site that opens a tab keeps the app menu in step.
+  document.querySelectorAll('.dash-tab-btn').forEach(b => b.addEventListener('click', () => {
+    const same = cur === b.dataset.dashtab && !root.classList.contains('app-more');
+    cur = b.dataset.dashtab; root.classList.remove('app-more'); paint(); window.scrollTo(0, 0);
+    requestAnimationFrame(() => window.scrollTo(0, 0)); setTimeout(() => window.scrollTo(0, 0), 60);
+    if(!same && !fromBack){ if(history.state && history.state.app === 'more') history.replaceState({ app: cur }, ''); else history.pushState({ app: cur }, ''); }
+  }));
+  // The phone's Back button goes to the last page, not out of the app.
+  const covered = () => [...document.querySelectorAll('.modal-overlay.open,.ep-ov,.ep-pad,.pdfv')].some(x => x.offsetHeight > 0 && getComputedStyle(x).visibility !== 'hidden' && getComputedStyle(x).pointerEvents !== 'none');
+  window.addEventListener('popstate', e => {
+    if(!root.classList.contains('app-in')) return;
+    if(covered()){ history.pushState({ app: cur }, ''); return; }
+    const st = e.state && e.state.app; fromBack = true;
+    if(root.classList.contains('app-more')){ root.classList.remove('app-more'); paint(); }
+    else go(st && st !== 'more' ? st : 'tabOverview');
+    fromBack = false;
+  });
+  bar.querySelector('button').addEventListener('click', async e => {
+    const b = e.currentTarget; if(b.classList.contains('go')) return; b.classList.add('go'); $('dashRefreshBtn').click();
+    for(let i = 0; i < 40; i++){ await new Promise(r => setTimeout(r, 250)); if(!$('dashRefreshBtn').disabled) break; }
+    b.classList.remove('go'); badges();
+  });
+  const chatOn = () => { const n = $('assistantChatNotifBadge'); return !!n && n.style.display !== 'none'; };
+  async function badges(){
+    if(!currentStudent) return;
+    try{
+      const n = (await fetchMyHomeworkIndex(currentStudent.username)).filter(h => h.status !== 'completed' && isHomeworkPublished(h)).length;
+      const em = tabs.querySelector('[data-t=tabHw] em'); em.hidden = !n; em.textContent = n > 99 ? '99+' : n;
+    }catch(e){}
+    tabs.querySelector('.dot').hidden = !chatOn();
+  }
+  const hwRender = window.renderStudentHomework;
+  window.renderStudentHomework = async function(...a){ const r = await hwRender.apply(this, a); badges(); return r; };
+  const nb = $('assistantChatNotifBadge'); if(nb) new MutationObserver(() => { tabs.querySelector('.dot').hidden = !chatOn(); }).observe(nb, { attributes: true, childList: true });
+  const applied = window.applySignedInState;
+  window.applySignedInState = function(...a){
+    const r = applied.apply(this, a);
+    root.classList.remove('app-wait'); root.classList.add('app-in'); cur = 'tabOverview'; paint(); window.scrollTo(0, 0);
+    history.replaceState({ app: cur }, ''); return r;
+  };
+})();
+</script>
+
+<!-- ============ PHONE APP: INSTALL ON THE HOME SCREEN ============ -->
+<style>
+.app-card{display:flex;align-items:center;gap:14px;margin:0 0 18px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--panel);min-width:0;text-align:left}
+.app-card img{width:54px;height:54px;border-radius:14px;flex:0 0 54px;background:#fff}
+.app-card .app-tx{flex:1;min-width:0}
+.app-card b{display:block;font-size:1rem}
+.app-card span{display:block;color:var(--muted);font-size:.84rem;line-height:1.35;margin-top:2px}
+.app-card .app-go{flex:0 0 auto;padding:10px 16px;font-size:.88rem}
+.app-card .app-x{flex:0 0 auto;align-self:flex-start;background:none;border:0;color:var(--muted);font-size:1.15rem;line-height:1;padding:6px;margin:-6px -6px 0 -6px;cursor:pointer}
+.hero-app{margin-top:22px}
+.app-sheet{position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.app-sheet[hidden]{display:none !important}
+.app-box{width:100%;max-width:460px;max-height:88vh;overflow:auto;background:var(--panel);color:var(--text);border-radius:22px 22px 0 0;padding:20px 20px calc(24px + env(safe-area-inset-bottom));box-sizing:border-box}
+.app-box .app-hd{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.app-box .app-hd img{width:46px;height:46px;border-radius:12px;background:#fff}
+.app-box h3{margin:0;font-size:1.15rem;flex:1}
+.app-box ol{list-style:none;margin:0;padding:0;counter-reset:s}
+.app-box li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line);line-height:1.45}
+.app-box li::before{content:counter(s);flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent-wash);color:var(--signal);font-weight:700;font-size:.88rem}
+.app-box li svg{display:inline-block;vertical-align:-4px;margin:0 2px}
+.app-box .app-note{color:var(--muted);font-size:.84rem;margin:12px 0 0;line-height:1.45}
+.app-box .btn{width:100%;margin-top:16px}
+</style>
+<div class="app-sheet" id="appSheet" hidden role="dialog" aria-modal="true" aria-labelledby="appSheetT"><div class="app-box">
+  <div class="app-hd"><img src="/app-192.png" alt=""><h3 id="appSheetT">Add the app to your phone</h3></div>
+  <ol id="appSteps"></ol><p class="app-note" id="appNote"></p>
+  <button type="button" class="btn btn-primary" id="appSheetOk">OK</button>
+</div></div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(ua);
+  const isPhone = isIOS || isAndroid;
+  const inApp = /FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|BytedanceWebview|; wv\)/i.test(ua);
+  const get = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+  const set = (k, v) => { try{ v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){} };
+  window.isPhoneApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+  if('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+  /* ---- Install ---- */
+  let ask = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; });
+  window.addEventListener('appinstalled', () => { ask = null; set('mi-app-installed', '1'); document.querySelectorAll('.app-card,.app-link').forEach(x => x.remove()); $('appSheet').hidden = true; });
+
+  const share = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>';
+  function guide(){
+    let steps, note;
+    if(inApp){
+      steps = [`Tap the menu (<b>⋯</b> or <b>⋮</b>) in the corner of this screen.`, `Choose <b>Open in ${isIOS ? 'Safari' : 'Chrome'}</b> (or “Open in browser”).`, 'When the site opens there, tap <b>Get the app</b> again.'];
+      note = 'You opened the site inside another app, and apps can\'t be added from here.';
+    } else if(isIOS){
+      steps = [`Tap the <b>Share</b> button &nbsp;${share}. If you don't see it, tap <b>⋯</b> first.`, 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. The app is now on your home screen.'];
+      note = 'Open it from the new icon and sign in once. It keeps you signed in on this phone.';
+    } else {
+      steps = ['Tap the menu <b>⋮</b> at the top of the browser.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.', 'Tap <b>Install</b>. The app is now on your phone.'];
+      note = 'If you don\'t see it, open mrmohamedibrahim.com in Chrome and try again.';
+    }
+    $('appSteps').innerHTML = steps.map(x => `<li><div>${x}</div></li>`).join('');
+    $('appNote').textContent = note;
+    $('appSheet').hidden = false;
+  }
+  async function install(){
+    if(!ask) return guide();
+    const p = ask; ask = null;
+    try{ p.prompt(); await p.userChoice; }catch(e){ guide(); }
+  }
+  $('appSheetOk').addEventListener('click', () => { $('appSheet').hidden = true; });
+  $('appSheet').addEventListener('click', e => { if(e.target === $('appSheet')) $('appSheet').hidden = true; });
+
+  const canOffer = () => isPhone && !isPhoneApp();
+  function card(cls){
+    const d = document.createElement('div'); d.className = 'app-card ' + (cls || '');
+    d.innerHTML = '<img src="/app-192.png" alt=""><div class="app-tx"><b>Get the phone app</b><span>Free. Opens in one tap and keeps you signed in.</span></div><button type="button" class="btn btn-primary app-go">Get it</button><button type="button" class="app-x" aria-label="Hide">×</button>';
+    d.querySelector('.app-go').onclick = install;
+    d.querySelector('.app-x').onclick = () => { set('mi-app-hide', String(Date.now() + 14 * 864e5)); document.querySelectorAll('.app-card').forEach(x => x.remove()); };
+    return d;
+  }
+  function offer(){
+    if(!canOffer()) return;
+    const menu = $('navLinks');
+    if(menu && !menu.querySelector('.app-link')){
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'app-link'; a.textContent = '📲 Get the phone app';
+      a.style.cssText = 'background:none;border:none;color:var(--text);font-size:0.92rem;cursor:pointer;font-family:inherit;';
+      a.onclick = () => { menu.classList.remove('open'); install(); };
+      menu.prepend(a);
+    }
+    if(get('mi-app-installed') || Number(get('mi-app-hide') || 0) > Date.now()) return;
+    const hero = document.querySelector('.hero > div');
+    if(hero && !hero.querySelector('.app-card')) hero.appendChild(card('hero-app'));
+    const dash = document.querySelector('#studentDashboard .dash-shell');
+    if(dash && !document.querySelector('#studentDashboard > .app-card')) dash.before(card());
+  }
+  offer();
+
+  /* ---- Stay signed in, only inside the installed app ----
+     The password itself is never saved on the phone, only a check value.
+     Changing the password, or the account being stopped, ends it. */
+  const KEY = 'mi-app-user';
+  async function proof(st){
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode([deviceId(), studentKey(st.username), String(st.passwordHash || '')].join('|')));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  window.appRemember = async st => {
+    try{ if(isPhoneApp() && st && st.passwordHash) set(KEY, JSON.stringify({ u: st.username, p: await proof(st) })); }catch(e){}
+  };
+  window.appForget = () => set(KEY, null);
+  function menuLogout(){
+    const menu = $('navLinks'); if(!menu || menu.querySelector('.app-out')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'app-out'; b.textContent = 'Log out';
+    b.style.cssText = 'background:none;border:none;color:var(--muted);font-size:0.92rem;cursor:pointer;font-family:inherit;';
+    b.onclick = () => { appForget(); location.reload(); };
+    menu.appendChild(b);
+  }
+  const applied = window.applySignedInState;
+  window.applySignedInState = function(...a){ const r = applied.apply(this, a); try{ menuLogout(); }catch(e){} return r; };
+  (async function restore(){
+    const ready = () => document.documentElement.classList.remove('app-wait');
+    try{ await restoreNow(); }finally{ ready(); }
+  })();
+  async function restoreNow(){
+    if(!isPhoneApp()) return;
+    let saved = null; try{ saved = JSON.parse(get(KEY) || 'null'); }catch(e){}
+    if(!saved || !saved.u) return;
+    try{
+      const st = await getStudent(saved.u);
+      if(!st || currentStudent) return;              // no connection: keep it for next time
+      if(st.status !== 'approved' || await proof(st) !== saved.p){ appForget(); return; }
+      currentStudent = st;
+      applySignedInState();
+      logStudentLogin(st.username);
+      retryQueuedMistakeSaves(); flushPendingSubmits(); updateConnectionBanner();
+    }catch(e){ console.warn('app sign-in', e); }
+  }
 })();
 </script>
 </body>

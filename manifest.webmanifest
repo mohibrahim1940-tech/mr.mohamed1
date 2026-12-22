@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Mr. Mohamed Ibrahim",
+  "short_name": "Mr. Mohamed",
+  "description": "EST, SAT and ACT math: homework, exams, recordings and sessions.",
+  "start_url": "/?app=1",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0B0D12",
+  "theme_color": "#0B0D12",
+  "lang": "en",
+  "categories": ["education"],
+  "icons": [
+    { "src": "/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
