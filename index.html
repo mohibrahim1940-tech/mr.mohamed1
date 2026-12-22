@@ -9,7 +9,25 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Mr. Mohamed Ibrahim — Math Courses for SAT, ACT &amp; AP</title>
+<title>Mr. Mohamed Ibrahim — EST, SAT &amp; ACT Math Courses</title>
+<meta name="description" content="Learn math in an easy way with Mr. Mohamed Ibrahim. Online EST, SAT and ACT math courses with live sessions, recordings, homework and practice exams.">
+<link rel="canonical" href="https://mrmohamedibrahim.com/">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="robots" content="max-image-preview:large">
+<!-- Picture shown by Google, WhatsApp, Facebook and Instagram -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mr. Mohamed Ibrahim">
+<meta property="og:title" content="Mr. Mohamed Ibrahim — EST, SAT &amp; ACT Math Courses">
+<meta property="og:description" content="Learn math in an easy way with Mr. Mohamed Ibrahim. Online EST, SAT and ACT math courses with live sessions, recordings, homework and practice exams.">
+<meta property="og:url" content="https://mrmohamedibrahim.com/">
+<meta property="og:image" content="https://mrmohamedibrahim.com/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Mr. Mohamed Ibrahim — Learn math in an easy way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://mrmohamedibrahim.com/share.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"EducationalOrganization","@id":"https://mrmohamedibrahim.com/#org","name":"Mr. Mohamed Ibrahim","url":"https://mrmohamedibrahim.com/","logo":"https://mrmohamedibrahim.com/logo.png","image":"https://mrmohamedibrahim.com/logo.png","slogan":"Learn math in an easy way"},{"@type":"WebSite","name":"Mr. Mohamed Ibrahim","url":"https://mrmohamedibrahim.com/","publisher":{"@id":"https://mrmohamedibrahim.com/#org"}}]}</script>
 <meta name="theme-color" content="#0B0D12" id="themeColorMeta">
 <!-- Runs before anything paints, so a student who chose light mode never sees
      a flash of the dark page first. Kept deliberately tiny and dependency-free
@@ -8448,14 +8466,16 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         // guarantees the complete table comes back regardless of size.
         const PAGE_SIZE = 1000;
         let allRows = [];
-        let offset = 0;
+        let last = null;
         while(true){
-          const { data, error } = await supabaseClient.from(collection).select('data').range(offset, offset + PAGE_SIZE - 1);
+          let q = supabaseClient.from(collection).select('id,data');
+          if(last !== null) q = q.gt('id', last);
+          const { data, error } = await q.order('id').limit(PAGE_SIZE);
           if(error) throw error;
           const page = (data || []).map(row => row.data);
           allRows = allRows.concat(page);
           if(page.length < PAGE_SIZE) break; // fewer rows than a full page means this was the last one
-          offset += PAGE_SIZE;
+          last = data[data.length - 1].id;
         }
 
         // Safety net: independently confirm the paginated fetch actually
@@ -8466,7 +8486,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         // it's now impossible to miss.
         try{
           const realCount = await getRowCount(collection, null);
-          if(realCount !== allRows.length){
+          if(realCount !== null && realCount !== allRows.length){
             const msg = `"${collection}" table: fetched ${allRows.length} rows but it actually has ${realCount} — some data may not be showing correctly. Try refreshing; if this keeps happening, tell Claude.`;
             console.error('DATA INTEGRITY WARNING:', msg);
             _dataIntegrityWarnings[collection] = msg;
@@ -8501,20 +8521,23 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         // every matching row comes back, not just the first page of them.
         const PAGE_SIZE = 1000;
         let allRows = [];
-        let offset = 0;
+        let last = null;
         while(true){
-          const { data, error } = await supabaseClient.from(collection).select('data').like('id', `${prefix}%`).range(offset, offset + PAGE_SIZE - 1);
+          // Continue after the last id instead of counting rows again: every page is fast.
+          let q = supabaseClient.from(collection).select('id,data').like('id', `${prefix}%`);
+          q = last === null ? q.gte('id', prefix) : q.gt('id', last);
+          const { data, error } = await q.order('id').limit(PAGE_SIZE);
           if(error) throw error;
           const page = (data || []).map(row => row.data);
           allRows = allRows.concat(page);
           if(page.length < PAGE_SIZE) break;
-          offset += PAGE_SIZE;
+          last = data[data.length - 1].id;
         }
 
         try{
           const realCount = await getRowCount(collection, `${prefix}%`);
           const warnKey = `${collection}||${prefix}`;
-          if(realCount !== allRows.length){
+          if(realCount !== null && realCount !== allRows.length){
             const msg = `"${collection}" list: fetched ${allRows.length} rows but there are actually ${realCount} — some data may not be showing correctly. Try refreshing; if this keeps happening, tell Claude.`;
             console.error('DATA INTEGRITY WARNING:', msg);
             _dataIntegrityWarnings[warnKey] = msg;
@@ -8538,7 +8561,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       const { count, error } = await query;
       if(error) throw error;
       return count || 0;
-    }catch(err){ console.error(`getRowCount(${collection}) failed:`, err); return 0; }
+    }catch(err){ console.error(`getRowCount(${collection}) failed:`, err); return null; }   // unknown, not zero
   }
 
   // Self-heals a gap left by introducing the lightweight-index system:
@@ -8577,7 +8600,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         const pattern = String(value).trim().replace(/[\\%]/g, m => '\\' + m);
         const PAGE = 1000; let rows = [], offset = 0;
         while(true){
-          const { data, error } = await supabaseClient.from(collection).select('data').ilike(`data->>${field}`, pattern).range(offset, offset + PAGE - 1);
+          const { data, error } = await supabaseClient.from(collection).select('data').ilike(`data->>${field}`, pattern).order('id').range(offset, offset + PAGE - 1);
           if(error) throw error;
           const page = (data || []).map(r => r.data);
           rows = rows.concat(page);
@@ -8614,6 +8637,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           getRowCount(collection, null),
           getRowCount(collection, 'idx-%')
         ]);
+        if(totalCount === null || idxCount === null) return;   // couldn't check now — try again next visit
         const fullCount = totalCount - idxCount;
         if(fullCount <= idxCount){
           _backfillDone[collection] = true;
@@ -12370,7 +12394,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         const PAGE = 1000; let rows = [], offset = 0;
         while(true){
           const { data, error } = await supabaseClient.from('attempts').select('data')
-            .like('id', 'idx-%').ilike('data->>username', pattern).range(offset, offset + PAGE - 1);
+            .like('id', 'idx-%').ilike('data->>username', pattern).order('id').range(offset, offset + PAGE - 1);
           if(error) throw error;
           const page = (data || []).map(r => r.data).filter(Boolean);
           rows = rows.concat(page);
@@ -13123,6 +13147,20 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     return ok;
   }
 
+  // Every student's copy of one homework (with questions), without
+  // downloading the whole homework table.
+  async function fetchHomeworkCopies(title){
+    if(!title) return [];
+    const ids = (await fetchHomeworkIndex()).filter(h => h.title === title).map(h => h.id);
+    const out = [];
+    for(let i = 0; i < ids.length; i += 25){
+      const { data, error } = await supabaseClient.from('homework').select('data').in('id', ids.slice(i, i + 25));
+      if(error){ console.error('fetchHomeworkCopies failed:', error); throw error; }
+      (data || []).forEach(r => { if(r.data && !r.data._index) out.push(r.data); });
+    }
+    return out;
+  }
+
   async function fetchAllHomework(){
     const rows = await dbGetAll('homework');
     const entries = rows.filter(r => !r._index);
@@ -13152,7 +13190,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         const PAGE = 1000; let rows = [], offset = 0;
         while(true){
           const { data, error } = await supabaseClient.from('homework').select('data')
-            .like('id', 'idx-%').ilike('data->>username', pattern).range(offset, offset + PAGE - 1);
+            .like('id', 'idx-%').ilike('data->>username', pattern).order('id').range(offset, offset + PAGE - 1);
           if(error) throw error;
           const page = (data || []).map(r => r.data).filter(Boolean);
           rows = rows.concat(page);
@@ -13593,7 +13631,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       // already given for the same questions under earlier assignments
       // of the same homework, unlike exams and skills where this is
       // automatic.
-      const existingHw = (await fetchAllHomework()).filter(h => !h._index && h.title === title);
+      const existingHw = await fetchHomeworkCopies(title).catch(()=> []);
       if(existingHw.length > 0){
         questions.forEach(q=>{
           for(const hw of existingHw){
@@ -15916,15 +15954,15 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     const cards = [...byPlan.entries()].map(([name, list])=>{
       const sorted = list.slice().sort((a,b)=> new Date(a.publishAt || a.ts || 0) - new Date(b.publishAt || b.ts || 0));
       const done = sorted.filter(h => h.status === 'completed').length;
-      const released = sorted.filter(h => !h.publishAt || new Date(h.publishAt).getTime() <= now);
+      const released = sorted.filter(h => !h.publishAt || new Date(h.publishAt).getTime() <= now);   // by the plan's own dates
       const behind = released.filter(h => h.status !== 'completed').length;
-      const upcoming = sorted.filter(h => h.status !== 'completed' && h.publishAt && new Date(h.publishAt).getTime() > now);
+      const upcoming = sorted.filter(h => h.status !== 'completed' && !isHomeworkPublished(h));
       const next = sorted.find(h => h.status !== 'completed');
       const first = sorted[0], last = sorted[sorted.length - 1];
       const by = [...new Set(sorted.map(h => h.planBy).filter(Boolean))];
       const pct = Math.round(done / sorted.length * 100);
       const nextLine = !next ? '🎉 Every homework in this plan is done.'
-        : (next.publishAt && new Date(next.publishAt).getTime() > now)
+        : !isHomeworkPublished(next)
           ? `Next: <b>${esc(next.title || 'Homework')}</b> appears ${esc(spDate(next.publishAt))}`
           : `Now: <b>${esc(next.title || 'Homework')}</b> is waiting to be done`;
       return `<div class="sp-plan" data-plan="${esc(name)}">
@@ -15934,12 +15972,12 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
             <div class="sp-plan-meta">${done} of ${sorted.length} done · ${first.publishAt ? esc(spDate(first.publishAt)) : '—'} → ${last.publishAt ? esc(spDate(last.publishAt)) : '—'}${by.length ? ` · added by ${esc(by.join(', '))}` : ''}</div>
           </div>
           <div class="sp-actions">
-            ${upcoming.length ? `<button type="button" class="btn btn-ghost sp-remove" data-plan="${esc(name)}">Remove ${upcoming.length} not released yet</button>` : ''}
+            ${upcoming.length ? `<button type="button" class="btn btn-ghost sp-remove" data-plan="${esc(name)}">Remove ${upcoming.length} not opened yet</button>` : ''}
             <button type="button" class="btn btn-ghost sp-remove sp-delete" data-plan="${esc(name)}">🗑 Remove plan</button>
           </div>
         </div>
         <div class="sp-bar" role="img" aria-label="${pct}% done"><span style="width:${pct}%"></span></div>
-        <div class="sp-next">${nextLine}${behind > 1 ? ` <span style="color:var(--warn);">· ${behind} released and not done</span>` : ''}</div>
+        <div class="sp-next">${nextLine}${behind > 1 ? ` <span style="color:var(--warn);">· ${behind} behind the plan's dates</span>` : ''}</div>
         <div class="sp-confirm" hidden></div>
       </div>`;
     });
@@ -15996,7 +16034,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
 
     wrap.querySelectorAll('.sp-remove:not(.sp-delete)').forEach(btn => btn.addEventListener('click', async ()=>{
       const name = btn.dataset.plan;
-      const list = rows.filter(h => h.fromPlan === name && h.status !== 'completed' && h.publishAt && new Date(h.publishAt).getTime() > Date.now());
+      const list = rows.filter(h => h.fromPlan === name && h.status !== 'completed' && !isHomeworkPublished(h));
       if(!confirm(`Remove the ${list.length} homework${list.length === 1 ? '' : 's'} from “${name}” that ${planStudent.username} hasn't been given yet?\n\nAnything already released or finished stays.`)) return;
       btn.disabled = true; btn.textContent = 'Removing…';
       for(const h of list) await deleteHomeworkEntry(h.id);
@@ -17127,8 +17165,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     // fallback, deleting an answer on any homework or retake mistake failed
     // outright with "could not be deleted".
     if(!source){
-      const allHomework = await fetchAllHomework();
-      const matchingHw = allHomework.filter(h => !h._index && h.title === row.source);
+      let matchingHw;
+      try{ matchingHw = await fetchHomeworkCopies(row.source); }catch(e){ return { ok: false, reason: 'network' }; }
       if(matchingHw.length === 0) return { ok: false, reason: 'not-found' };
 
       let anyMatched = false;
@@ -17471,8 +17509,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     // title isn't one shared record: assigning it to 5 students creates
     // 5 separate records with the same title and questions, so every one
     // of them needs the same explanation added, not just one.
-    const allHomework = await fetchAllHomework();
-    const matchingHw = allHomework.filter(h => !h._index && h.title === row.source);
+    let matchingHw;
+    try{ matchingHw = await fetchHomeworkCopies(row.source); }catch(e){ return { ok: false, reason: 'network' }; }
     if(matchingHw.length === 0) return { ok: false, reason: 'not-found' };
     let anyMatched = false;
     let representativeQuestions = null;
@@ -25669,13 +25707,16 @@ $$);`;
 
     const flags = [];
     if(recentAbsent >= 2) flags.push({ key: 'absent', text: `${recentAbsent} absences in 2 weeks` });
-    if(waiting.length >= 3) flags.push({ key: 'hw', text: `${waiting.length} homeworks waiting` });
+    // Plans show one homework at a time, so "behind" is counted from the plan's own dates.
+    const behind = (cdData.hwBy.get(u) || []).filter(h => h.fromPlan && !h.isRetake && h.status !== 'completed' && h.publishAt && new Date(h.publishAt).getTime() <= now).length;
+    if(behind >= 3) flags.push({ key: 'hw', text: `${behind} homeworks behind the plan` });
+    else if(waiting.length >= 3) flags.push({ key: 'hw', text: `${waiting.length} homeworks waiting` });
     if(avgPct !== null && avgPct < 60) flags.push({ key: 'low', text: `average ${avgPct}%` });
     if(trend !== null && trend <= -15) flags.push({ key: 'drop', text: `dropped ${Math.abs(trend)} points` });
     if(!plan) flags.push({ key: 'noplan', text: 'no plan', soft: true });
 
     const exam = examDateFor(st, cdData.courses);
-    return { st, sess, marked, attendancePct, recentAbsent, hw, done, waiting, hwPct, scores, avgPct, hwAvg, examAvg, trend, plan,
+    return { st, sess, marked, attendancePct, recentAbsent, hw, done, waiting, behind, hwPct, scores, avgPct, hwAvg, examAvg, trend, plan,
       flags, urgent: flags.filter(f => !f.soft), examDays: exam ? daysUntilExam(exam.date) : null };
   }
 
@@ -26014,7 +26055,7 @@ $$);`;
       noplan: all.filter(m => !m.plan),
       low: all.filter(m => m.avgPct !== null && m.avgPct < 60),
     };
-    const rows = (groups[cdTrackFilter] || all).slice().sort((a, b) => b.waiting.length - a.waiting.length || (a.avgPct ?? 101) - (b.avgPct ?? 101) || a.st.username.localeCompare(b.st.username));
+    const rows = (groups[cdTrackFilter] || all).slice().sort((a, b) => (b.behind + b.waiting.length) - (a.behind + a.waiting.length) || (a.avgPct ?? 101) - (b.avgPct ?? 101) || a.st.username.localeCompare(b.st.username));
     const notDone = all.reduce((s, m) => s + m.waiting.length, 0);
     const markPill = s => `<span class="cd-pill ${s.pct >= 75 ? 'good' : s.pct >= 50 ? 'mid' : 'bad'}" title="${esc((s.kind === 'exam' ? 'Exam: ' : 'HW: ') + (s.title || ''))}">${Math.round(s.pct)}%</span>`;
     el.innerHTML = `
@@ -26040,10 +26081,10 @@ $$);`;
             </div>
           </div>
           <div class="cd-track-row"><span class="cd-track-k">Last marks</span><span class="cd-pills">${m.scores.slice(-5).reverse().map(markPill).join('') || '<span class="cd-muted">no marks yet</span>'}</span></div>
-          <div class="cd-track-row"><span class="cd-track-k">Plan</span><span>${m.plan ? `📋 ${esc(m.plan.name)} · <b>${m.plan.done}/${m.plan.total}</b> done` : '<span class="cd-warn-text">No plan yet</span>'}</span></div>
+          <div class="cd-track-row"><span class="cd-track-k">Plan</span><span>${m.plan ? `📋 ${esc(m.plan.name)} · <b>${m.plan.done}/${m.plan.total}</b> done${m.behind ? ` · <span class="cd-warn-text">${m.behind} behind the plan</span>` : ''}` : '<span class="cd-warn-text">No plan yet</span>'}</span></div>
           <div class="cd-track-row top"><span class="cd-track-k">Not done</span>
             ${m.waiting.length ? `<ul class="cd-hw-list cd-track-hw">${list.map(h => {
-              const d = cdDaysAgo(h.publishAt || h.ts);
+              const d = Math.max(0, cdDaysAgo(hwOpenedAt(h)) || 0);
               return `<li><span>${esc(h.title || 'Homework')}</span><span class="cd-hw-age ${d >= 3 ? 'late' : ''}">${d <= 0 ? 'given today' : d === 1 ? 'given 1 day ago' : 'given ' + d + ' days ago'}</span></li>`;
             }).join('')}${m.waiting.length > 4 ? `<li><button type="button" class="cd-track-more" data-u="${esc(u)}">${open ? 'Show less' : `+${m.waiting.length - 4} more`}</button></li>` : ''}</ul>`
               : '<span class="cd-ok">✓ All homework done</span>'}
@@ -26091,7 +26132,7 @@ $$);`;
             ${cdRing(m.hwPct, 54, { stroke: 6 })}
           </div>
           <ul class="cd-hw-list">${m.waiting.slice(0, 5).map(h => {
-            const d = cdDaysAgo(h.publishAt || h.ts);
+            const d = Math.max(0, cdDaysAgo(hwOpenedAt(h)) || 0);
             return `<li><span>${esc(h.title || 'Homework')}</span><span class="cd-hw-age ${d >= 3 ? 'late' : ''}">${d === 0 ? 'today' : d === 1 ? '1 day' : d + ' days'}</span></li>`;
           }).join('')}${m.waiting.length > 5 ? `<li class="cd-muted">+${m.waiting.length - 5} more</li>` : ''}</ul>
           ${cdStudentActions(m.st.username, true)}
@@ -26459,8 +26500,8 @@ $$);`;
               const h = r.h, pub = isHomeworkPublished(h);
               const status = h.status === 'completed'
                 ? `${h.score && typeof h.score.pct === 'number' ? pill(h.score.pct) : '<span class="cd-pill good">done</span>'} <span class="cd-muted">${h.submittedAt ? esc(new Date(h.submittedAt).toLocaleDateString(undefined, { day:'numeric', month:'short' })) : ''}</span>`
-                : pub ? `<span class="cd-hw-state waiting">⏳ waiting ${cdDaysAgo(h.publishAt || h.ts) || 0}d</span>`
-                : `<span class="cd-hw-state sched">🕒 ${esc(cdFmtDay(cdDay(h.publishAt)))}</span>`;
+                : pub ? `<span class="cd-hw-state waiting">⏳ waiting ${Math.max(0, cdDaysAgo(hwOpenedAt(h)) || 0)}d</span>`
+                : `<span class="cd-hw-state sched">${planLocked(h) ? '🔒 locked' : `🕒 ${esc(cdFmtDay(cdDay(h.publishAt)))}`}</span>`;
               return `<div class="cd-hw-row">
                 <span class="cd-hw-student">${esc(r.st.username)}</span>
                 <span class="cd-hw-status">${status}</span>
@@ -28348,7 +28389,7 @@ $$);`;
     if(!allStudents){ invalidateDbCache('homework'); invalidateDbCache('asks'); }
     const [hwAll, asks] = await Promise.all([fetchHomeworkIndex(), fetchAllAsks().catch(() => [])]);
     const now = Date.now();
-    const released = h => !h.publishAt || new Date(h.publishAt).getTime() <= now;
+    const released = h => isHomeworkPublished(h);
     const find = allStudents && document.getElementById('cdSearch') ? qN(document.getElementById('cdSearch').value) : '';
     const mine = hwAll.filter(h => assigned.has(qN(h.username)) && (!find || qN(h.username).includes(find)));
     const names = [...new Set(mine.map(h => h.username))].sort((a, b) => a.localeCompare(b));
@@ -28380,8 +28421,8 @@ $$);`;
         </div>
         <div class="qh-list">${rows.map(h => {
           const isDone = h.status === 'completed', isRel = released(h);
-          const late = isRel && !isDone ? days(h.publishAt || h.ts, now) : null;
-          const took = isDone && h.submittedAt ? days(h.publishAt || h.ts, h.submittedAt) : null;
+          const late = isRel && !isDone ? days(hwOpenedAt(h), now) : null;
+          const took = isDone && h.submittedAt ? days(hwOpenedAt(h), h.submittedAt) : null;
           const pct = isDone && h.score ? h.score.pct : null;
           const qAsks = asks.filter(a => qN(a.username) === qN(h.username) && qN(a.homeworkTitle) === qN(h.title)).length;
           const topics = h.topics && typeof h.topics === 'object' ? Object.entries(h.topics) : [];
@@ -28395,8 +28436,8 @@ $$);`;
               ${isDone ? `<button type="button" class="btn btn-ghost cd-small qh-open" data-id="${esc(h.id)}" data-u="${esc(h.username)}">🔍 Every answer</button>` : ''}
             </div>
             <div class="qh-facts">
-              <span><b>Released</b>${isRel ? fmt(h.publishAt || h.ts) : 'on ' + fmt(h.publishAt)}</span>
-              <span><b>Status</b>${isDone ? `<span class="cd-ok">Done ${fmt(h.submittedAt)}</span>` : isRel ? `<span class="qh-late">Not done${late ? ` · ${late} day${late === 1 ? '' : 's'}` : ' · today'}</span>` : 'Not released yet'}</span>
+              <span><b>Released</b>${isRel ? fmt(hwOpenedAt(h)) : planLocked(h) ? '🔒 after the one before' : 'on ' + fmt(h.publishAt)}</span>
+              <span><b>Status</b>${isDone ? `<span class="cd-ok">Done ${fmt(h.submittedAt)}</span>` : isRel ? `<span class="qh-late">Not done${late ? ` · ${late} day${late === 1 ? '' : 's'}` : ' · today'}</span>` : planLocked(h) ? '🔒 Locked' : 'Not released yet'}</span>
               <span><b>Mark</b>${isDone && h.score ? `${h.score.correct}/${h.score.total} (${h.score.pct}%)` : '—'}</span>
               <span><b>Questions</b>${h.questionCount || '—'}</span>
               ${took !== null ? `<span><b>Finished after</b>${took === 0 ? 'same day' : took + ' day' + (took === 1 ? '' : 's')}</span>` : ''}
@@ -28560,7 +28601,7 @@ $$);`;
        • 🧠 skills the student practised on their own (not homework)
      ===================================================================== */
   const qFmtDay = d => d ? new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '—';
-  const qReleased = h => !h.publishAt || new Date(h.publishAt).getTime() <= Date.now();
+  const qReleased = h => isHomeworkPublished(h);
   const qPill = p => `<span class="cd-pill ${p >= 75 ? 'good' : p >= 50 ? 'mid' : 'bad'}">${Math.round(p)}%</span>`;
 
   // One entry per student + plan.
@@ -28572,15 +28613,17 @@ $$);`;
       map.get(k).rows.push(h);
     });
     return [...map.values()].map(g => {
-      g.rows.sort((a, b) => new Date(a.publishAt || a.ts || 0) - new Date(b.publishAt || b.ts || 0));
+      g.rows.sort((a, b) => new Date(a.publishAt || a.ts || 0) - new Date(b.publishAt || b.ts || 0) || new Date(a.ts || 0) - new Date(b.ts || 0));
+      planNote(g.rows);
+      const late = g.rows.filter(h => h.status !== 'completed' && h.publishAt && new Date(h.publishAt).getTime() <= Date.now()).length;
       const released = g.rows.filter(qReleased), done = g.rows.filter(h => h.status === 'completed');
       const scored = done.filter(h => h.score && typeof h.score.pct === 'number');
       const next = g.rows.find(h => !qReleased(h));
       const waiting = released.filter(h => h.status !== 'completed');
-      return { ...g, total: g.rows.length, released: released.length, done: done.length, waiting: waiting.length,
+      return { ...g, total: g.rows.length, released: released.length, done: done.length, waiting: waiting.length, late,
         avg: scored.length ? Math.round(scored.reduce((a, h) => a + h.score.pct, 0) / scored.length) : null,
         next, finished: done.length === g.rows.length, start: g.rows[0] && (g.rows[0].publishAt || g.rows[0].ts) };
-    }).sort((a, b) => a.finished - b.finished || b.waiting - a.waiting || a.username.localeCompare(b.username));
+    }).sort((a, b) => a.finished - b.finished || b.late - a.late || a.username.localeCompare(b.username));
   }
   function qPlansHtml(hwRows){
     const groups = qPlanGroups(hwRows);
@@ -28594,14 +28637,14 @@ $$);`;
         </div>
         <div class="qp-facts">
           <span><b>Done</b>${g.done} of ${g.total}</span>
-          <span><b>Released</b>${g.released} of ${g.total}</span>
-          <span><b>Not done</b>${g.waiting ? `<span class="qh-late">${g.waiting}</span>` : '0'}</span>
-          <span><b>Next</b>${g.finished ? '✅ finished' : g.next ? `${esc(g.next.title || 'Homework')} · ${esc(qFmtDay(g.next.publishAt))}` : 'all released'}</span>
+          <span><b>Opened</b>${g.released} of ${g.total}</span>
+          <span><b>Behind plan</b>${g.late ? `<span class="qh-late">${g.late}</span>` : '0'}</span>
+          <span><b>Next</b>${g.finished ? '✅ finished' : g.next ? `${esc(g.next.title || 'Homework')} · ${planLocked(g.next) ? '🔒 after the current one' : esc(qFmtDay(g.next.publishAt))}` : 'last one open'}</span>
         </div>
         <details class="qp-rows"><summary>Every homework in this plan (${g.total})</summary>
           <ul>${g.rows.map((h, i) => `<li class="${h.status === 'completed' ? 'ok' : qReleased(h) ? 'wait' : 'later'}">
             <span>Day ${i + 1} · ${esc(h.title || 'Homework')}</span>
-            <span>${h.status === 'completed' ? (h.score ? qPill(h.score.pct) : '✓') : qReleased(h) ? '<span class="qh-late">not done</span>' : `<span class="cd-muted">${esc(qFmtDay(h.publishAt))}</span>`}</span>
+            <span>${h.status === 'completed' ? (h.score ? qPill(h.score.pct) : '✓') : qReleased(h) ? '<span class="qh-late">not done</span>' : `<span class="cd-muted">${planLocked(h) ? '🔒' : esc(qFmtDay(h.publishAt))}</span>`}</span>
           </li>`).join('')}</ul>
         </details>
       </section>`).join('')}</div>`;
@@ -29754,6 +29797,7 @@ renderParentView = async function(token){
     // Same data the student's own pages use: published homework only, and
     // the answers of every finished homework / attempt (for topics and for
     // deciding which retakes are really still pending).
+    planNote(hwAll);
     const hw = hwAll.filter(h => isHomeworkPublished(h));
     const [hwLite, attLite] = await Promise.all([
       getResultsLite('homework', hw.filter(h => h.status === 'completed')), getResultsLite('attempts', att)
@@ -31521,7 +31565,7 @@ function scWire(){
       }
 
       const done = myHw.filter(h => h.status === 'completed');
-      const openHw = myHw.filter(h => h.status !== 'completed' && !(h.publishAt && new Date(h.publishAt) > new Date()));
+      const openHw = myHw.filter(h => h.status !== 'completed' && isHomeworkPublished(h));
       const hwAvg = done.filter(h => h.score).length ? Math.round(done.filter(h => h.score).reduce((s, h) => s + h.score.pct, 0) / done.filter(h => h.score).length) : null;
       const attPcts = myAtt.map(a => parseFloat(a.pct)).filter(n => !isNaN(n));
       const attAvg = attPcts.length ? Math.round(attPcts.reduce((a, b) => a + b, 0) / attPcts.length) : null;
@@ -33978,7 +34022,7 @@ function scWire(){
         const retake = done && !!row.querySelector('.goto-mistakes-btn');
         let due = null;
         if(e.dueDate && /^\d{4}-\d{2}-\d{2}/.test(e.dueDate)) due = new Date(e.dueDate.slice(0, 10) + 'T00:00:00');
-        const opened = e.publishAt ? new Date(e.publishAt) : (e.ts ? new Date(e.ts) : null);
+        const openIso = hwOpenedAt(e); const opened = openIso ? new Date(openIso) : null;
         const ref = due || opened || new Date();
         const daysLate = due ? Math.round((today - startOf(due)) / 864e5) : null;
         const st = done ? (retake ? 'retake' : 'done') : (daysLate != null && daysLate > 0 ? 'overdue' : (due && daysLate === 0 ? 'today' : 'todo'));
@@ -34879,14 +34923,17 @@ function scWire(){
     function preview(){
       const day = $('rdDate').value;
       const users = new Set(students.filter(s => courses.has(s.course)).map(s => rdNorm(s.username)));
-      plan = hwIdx.filter(h => users.has(rdNorm(h.username)) && h.status !== 'completed' && rdDay(h.publishAt || h.ts) === day);
+      // Course-plan homework isn't deleted: the plan is paused for the day and carries on the next day.
+      plan = hwIdx.filter(h => users.has(rdNorm(h.username)) && h.status !== 'completed' && (!h.fromPlan || h.isRetake) && rdDay(h.publishAt || h.ts) === day);
+      const paused = new Set(hwIdx.filter(h => h.fromPlan && h.status !== 'completed' && users.has(rdNorm(h.username))).map(h => rdNorm(h.username))).size;
       const byTitle = {}; plan.forEach(h => { byTitle[h.title || 'Homework'] = (byTitle[h.title || 'Homework'] || 0) + 1; });
       const who = new Set(plan.map(h => rdNorm(h.username))).size;
       if(!courses.size){ $('rdPrev').innerHTML = '<span class="rd-zero">Pick the course(s) that get the day off.</span>'; }
       else if(!day){ $('rdPrev').innerHTML = '<span class="rd-zero">Pick a day.</span>'; }
       else $('rdPrev').innerHTML = `<b>${esc(rdFmt(day))}</b> · ${users.size} student${users.size === 1 ? '' : 's'} in ${esc([...courses].join(' + '))}<br>` +
         (plan.length ? `${plan.length} homework will be removed from ${who} student${who === 1 ? '' : 's'}:<ul>${Object.entries(byTitle).map(([t, c]) => `<li>${esc(t)} — ${c} student${c === 1 ? '' : 's'}</li>`).join('')}</ul>`
-          : `<span class="rd-zero">No homework appears on this day for them — they'll still see the rest-day message.</span>`) +
+          : `<span class="rd-zero">No extra homework to remove on this day — they'll see the rest-day message.</span>`) +
+        (paused ? `<div style="margin-top:6px;">⏸ Course plans are paused for ${paused} student${paused === 1 ? '' : 's'} that day and carry on the next day. Nothing is lost from the plan.</div>` : '') +
         `<div style="margin-top:6px;color:var(--muted);font-size:0.8rem;">Homework already finished is kept. You can undo this later.</div>`;
       $('rdGo').disabled = !courses.size || !day;
       $('rdGo').textContent = plan.length ? `😴 Make it a rest day — remove ${plan.length} homework` : '😴 Make it a rest day';
@@ -35166,6 +35213,8 @@ function scWire(){
 
 <!-- ============ COURSE PLANS: NEXT HOMEWORK OPENS WHEN THE LAST ONE IS FINISHED ============ -->
 <style>
+.qsp > :first-child{flex:0 0 54px}
+.qsp-main{flex:1}
 .qsp-main .pl-lock{display:block;margin-top:6px;padding:7px 10px;border-radius:10px;background:var(--accent-wash);color:var(--text, inherit);font-size:.82rem;line-height:1.35}
 .qsp-main .pl-lock b{display:inline;font-size:inherit}
 </style>
@@ -35197,11 +35246,33 @@ function scWire(){
     if(!counts(hw)) return null;
     note([hw]);
     if(hw.status === 'completed') return true;
+    if(resting(hw)) return false;
     const list = ordered(keyOf(hw));
     const i = list.findIndex(h => h.status !== 'completed');
     if(i < 0 || list[i].id !== hw.id) return false;   // an earlier one isn't finished yet
     return i === 0 ? null : true;                       // first one waits for its start date
   };
+  window.planNote = rows => note(rows);
+  // The moment this homework really opened for the student.
+  window.hwOpenedAt = function(h){
+    const base = h.publishAt || h.ts || null;
+    if(!counts(h)) return base;
+    const list = ordered(keyOf(h)), i = list.findIndex(x => x.id === h.id);
+    const prev = i > 0 ? list[i - 1].submittedAt : null;
+    const at = prev || base;
+    return h.submittedAt && at && new Date(at) > new Date(h.submittedAt) ? h.submittedAt : at;
+  };
+  // Rest day: the student's plan is paused for the day and carries on tomorrow.
+  let rest = { u: null, day: null };
+  const today = () => rdDay(new Date());
+  const resting = hw => rest.u && rest.u === N(hw.username) && rest.day === today() &&
+    typeof currentStudent !== 'undefined' && currentStudent && N(currentStudent.username) === rest.u;
+  async function checkRest(){
+    if(typeof currentStudent === 'undefined' || !currentStudent) return;
+    const d = today(), rows = await dbGetAllByIdPrefix('rest_days', `rest-${d}`);
+    const on = (rows || []).some(r => r && !r.undone && r.date === d && (r.courses || []).includes(currentStudent.course));
+    rest = on ? { u: N(currentStudent.username), day: d } : { u: null, day: null };
+  }
   window.planLocked = hw => window.planGate(hw) === false;
   window.planProgressFor = function(username){
     const pre = N(username) + '|', out = [];
@@ -35221,6 +35292,7 @@ function scWire(){
     const orig = window[name]; if(typeof orig !== 'function') return;
     window[name] = async function(...args){
       const rows = await orig.apply(this, args);
+      if(name === 'fetchMyHomeworkIndex'){ try{ await checkRest(); }catch(e){} }
       try{ const sc = scopeFn(args); if(sc !== undefined) note(rows, sc); }catch(e){}
       return rows;
     };
@@ -35236,6 +35308,7 @@ function scWire(){
   window.planStatusLine = function(username, g){
     const p = planProgressFor(username).find(x => x.plan === g.name);
     if(!p || !p.current) return ' · ✅ finished!';
+    if(resting({ username })) return ' <span class="pl-lock">😴 Rest day — your plan carries on tomorrow</span>';
     if(!p.currentOpen){
       const d = new Date(p.current.publishAt);
       return ` · <span class="pl-lock">📅 starts ${isNaN(d) ? 'soon' : esc2(d.toLocaleDateString(undefined,{weekday:'long', day:'numeric', month:'short'}))}</span>`;
