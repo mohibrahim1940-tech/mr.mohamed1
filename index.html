@@ -6565,7 +6565,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   <div class="modal-box" style="max-width:520px;">
     <button class="modal-close" id="closeApplyPlanModal">&times;</button>
     <h3 id="applyPlanTitle">Apply plan</h3>
-    <p style="color:var(--muted); font-size:0.84rem; margin-bottom:16px;">Pick a start date and the students. Each day in the plan becomes a homework, scheduled to appear on its own morning.</p>
+    <p style="color:var(--muted); font-size:0.84rem; margin-bottom:16px;">Pick a start date and the students. Day 1 opens on the start date. After that, each homework opens as soon as the student finishes the one before it — no waiting for the next day.</p>
     <div class="field-row">
       <label class="field-label">Start date (Day 1)</label>
       <input type="date" id="applyPlanStartDate">
@@ -13522,7 +13522,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         <td>${esc(entry.username)}</td>
         <td>${esc(entry.title || '')}</td>
         <td>${esc(entry.dueDate || '—')}</td>
-        <td><span class="status-pill ${isCompleted ? 'status-approved' : (isHomeworkPublished(entry) ? 'status-pending' : 'status-pending')}" ${!isCompleted && !isHomeworkPublished(entry) ? 'style="background:var(--accent-wash);color:var(--signal);border-color:rgba(var(--accent-rgb),0.35);"' : ''}>${isCompleted ? 'completed' : (isHomeworkPublished(entry) ? 'assigned' : '🕒 scheduled ' + new Date(entry.publishAt).toLocaleDateString())}</span></td>
+        <td><span class="status-pill ${isCompleted ? 'status-approved' : (isHomeworkPublished(entry) ? 'status-pending' : 'status-pending')}" ${!isCompleted && !isHomeworkPublished(entry) ? 'style="background:var(--accent-wash);color:var(--signal);border-color:rgba(var(--accent-rgb),0.35);"' : ''}>${isCompleted ? 'completed' : (isHomeworkPublished(entry) ? 'assigned' : (typeof planLocked === 'function' && planLocked(entry) ? '🔒 opens after the one before' : '🕒 scheduled ' + new Date(entry.publishAt).toLocaleDateString()))}</span></td>
         <td>${isCompleted && entry.score ? `${entry.score.correct}/${entry.score.total} (${entry.score.pct}%)` : '—'}</td>
         <td style="white-space:nowrap;">
           ${!isCompleted ? `<button class="student-action-btn mark-complete-btn" title="Use this if a student says they finished it but it's still stuck on Assigned">Mark completed</button>` : ''}
@@ -15858,7 +15858,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       (n, total) => { btn.textContent = `Assigning… (${n}/${total})`; });
     btn.disabled = false; btn.textContent = 'Apply plan';
     document.getElementById('applyPlanModal').classList.remove('open');
-    alert(`Done — ${created} homework${created===1?'':'s'} scheduled${skipped > 0 ? `, ${skipped} skipped (empty or missing source)` : ''}.`);
+    alert(`Done — ${created} homework${created===1?'':'s'} added. Students see one at a time: the next opens as soon as they finish the one before${skipped > 0 ? `, ${skipped} skipped (empty or missing source)` : ''}.`);
     for(const u of usernames) await refreshDashboardIfSignedInAs(u);
   });
 
@@ -19019,7 +19019,12 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   // moment. Anything without a publishAt (all existing homework) counts as
   // published, so nothing already assigned is affected.
   function isHomeworkPublished(hw){
-    if(!hw || !hw.publishAt) return true;
+    if(!hw) return true;
+    // Course-plan homework opens one at a time: the next one unlocks as soon
+    // as the student finishes the one before it (see planGate below).
+    const gate = (typeof planGate === 'function') ? planGate(hw) : null;
+    if(gate !== null) return gate;
+    if(!hw.publishAt) return true;
     const when = new Date(hw.publishAt);
     if(isNaN(when)) return true; // unreadable date shouldn't hide it forever
     return Date.now() >= when.getTime();
@@ -28782,7 +28787,7 @@ $$);`;
         banner.innerHTML = groups.map(g => `<div class="qsp">
           ${qRing(g.total ? Math.round(g.done / g.total * 100) : 0, 54, { stroke: 6, tone: 'signal', sub: `${g.done}/${g.total}` })}
           <div class="qsp-main"><b>📋 Your plan: ${esc(g.name)}</b>
-            <span class="cd-muted">${g.done} of ${g.total} done${g.avg !== null ? ` · average ${g.avg}%` : ''}${g.waiting ? ` · <span class="qh-late">${g.waiting} waiting for you</span>` : ''}${g.next ? ` · next: ${esc(g.next.title || 'Homework')} on ${esc(qFmtDay(g.next.publishAt))}` : g.finished ? ' · ✅ finished!' : ''}</span></div>
+            <span class="cd-muted">${g.done} of ${g.total} done${g.avg !== null ? ` · average ${g.avg}%` : ''}${typeof planStatusLine === 'function' ? planStatusLine(currentStudent.username, g) : `${g.waiting ? ` · <span class="qh-late">${g.waiting} waiting for you</span>` : ''}${g.next ? ` · next: ${esc(g.next.title || 'Homework')} on ${esc(qFmtDay(g.next.publishAt))}` : g.finished ? ' · ✅ finished!' : ''}`}</span></div>
         </div>`).join('');
       }catch(err){ console.warn('student plans', err); }
       return r;
@@ -29132,7 +29137,7 @@ function idRenderResults(el, idea, rows){
     <thead><tr><th>Student</th><th>Status</th><th>Score</th><th>Finished</th></tr></thead>
     <tbody>${sorted.map(h => `<tr>
       <td>${esc(h.username)}</td>
-      <td>${h.status === 'completed' ? '<span class="status-pill approved">Done</span>' : `<span class="status-pill pending">${!isHomeworkPublished(h) ? 'Scheduled' : 'Not yet'}</span>`}</td>
+      <td>${h.status === 'completed' ? '<span class="status-pill approved">Done</span>' : `<span class="status-pill pending">${!isHomeworkPublished(h) ? (typeof planLocked === 'function' && planLocked(h) ? '🔒 Locked' : 'Scheduled') : 'Not yet'}</span>`}</td>
       <td>${h.status === 'completed' && h.score ? `<b>${h.score.correct}/${h.score.total}</b> (${h.score.pct}%)` : '—'}</td>
       <td>${h.submittedAt ? esc(new Date(h.submittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -35158,5 +35163,87 @@ function scWire(){
   })();
 </script>
 
+
+<!-- ============ COURSE PLANS: NEXT HOMEWORK OPENS WHEN THE LAST ONE IS FINISHED ============ -->
+<style>
+.qsp-main .pl-lock{display:block;margin-top:6px;padding:7px 10px;border-radius:10px;background:var(--accent-wash);color:var(--text, inherit);font-size:.82rem;line-height:1.35}
+.qsp-main .pl-lock b{display:inline;font-size:inherit}
+</style>
+<script>
+(function(){
+  const N = v => String(v || '').trim().toLowerCase();
+  const reg = new Map();            // "user|plan" -> Map(id -> row)
+  const where = new Map();          // id -> "user|plan"
+  const keyOf = h => N(h.username) + '|' + h.fromPlan;
+  const counts = h => h && h.id && h.fromPlan && !h.isRetake && h.username && !N(h.username).startsWith('deleted:');
+  function drop(id){ const k = where.get(id); if(k && reg.has(k)) reg.get(k).delete(id); where.delete(id); }
+  function note(rows, scope){
+    if(!Array.isArray(rows)) return;
+    if(scope === 'all'){ reg.clear(); where.clear(); }
+    else if(scope){ const pre = N(scope) + '|'; [...reg.keys()].forEach(k => { if(k.startsWith(pre)){ reg.get(k).forEach((_, id) => where.delete(id)); reg.delete(k); } }); }
+    rows.forEach(h => {
+      if(!h || !h.id) return;
+      if(!counts(h)){ if(where.has(h.id) && !(h.isRetake)) drop(h.id); return; }
+      const k = keyOf(h);
+      if(where.get(h.id) && where.get(h.id) !== k) drop(h.id);
+      if(!reg.has(k)) reg.set(k, new Map());
+      reg.get(k).set(h.id, h); where.set(h.id, k);
+    });
+  }
+  const t = h => { const d = new Date(h.publishAt || h.ts || 0).getTime(); return isNaN(d) ? 0 : d; };
+  function ordered(k){ return [...(reg.get(k) || new Map()).values()].sort((a,b) => t(a) - t(b) || new Date(a.ts||0) - new Date(b.ts||0)); }
+  // true = open now, false = locked, null = use the normal date rule
+  window.planGate = function(hw){
+    if(!counts(hw)) return null;
+    note([hw]);
+    if(hw.status === 'completed') return true;
+    const list = ordered(keyOf(hw));
+    const i = list.findIndex(h => h.status !== 'completed');
+    if(i < 0 || list[i].id !== hw.id) return false;   // an earlier one isn't finished yet
+    return i === 0 ? null : true;                       // first one waits for its start date
+  };
+  window.planLocked = hw => window.planGate(hw) === false;
+  window.planProgressFor = function(username){
+    const pre = N(username) + '|', out = [];
+    reg.forEach((m, k) => {
+      if(!k.startsWith(pre)) return;
+      const list = ordered(k), done = list.filter(h => h.status === 'completed').length;
+      const i = list.findIndex(h => h.status !== 'completed');
+      out.push({ plan: k.slice(pre.length), total: list.length, done,
+        current: i >= 0 ? list[i] : null, next: i >= 0 ? list[i + 1] || null : null,
+        currentOpen: i >= 0 ? isHomeworkPublished(list[i]) : false });
+    });
+    return out;
+  };
+
+  // Keep the list up to date from every place homework is read.
+  function hook(name, scopeFn){
+    const orig = window[name]; if(typeof orig !== 'function') return;
+    window[name] = async function(...args){
+      const rows = await orig.apply(this, args);
+      try{ const sc = scopeFn(args); if(sc !== undefined) note(rows, sc); }catch(e){}
+      return rows;
+    };
+  }
+  hook('fetchHomeworkIndex', () => 'all');
+  hook('fetchMyHomeworkIndex', () => (window.currentStudent || (typeof currentStudent !== 'undefined' && currentStudent) || {}).username || null);
+  hook('dbGetAll', a => a[0] === 'homework' ? 'all' : undefined);
+  hook('dbGetAllByIdPrefix', a => a[0] === 'homework' ? (a[1] === 'idx-' ? 'all' : null) : undefined);
+  hook('dbGetWhere', a => a[0] === 'homework' ? (a[1] === 'username' ? String(a[2] || '') : null) : undefined);
+
+  // One line for the "Your plan" card on the student's Homework page.
+  const esc2 = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  window.planStatusLine = function(username, g){
+    const p = planProgressFor(username).find(x => x.plan === g.name);
+    if(!p || !p.current) return ' · ✅ finished!';
+    if(!p.currentOpen){
+      const d = new Date(p.current.publishAt);
+      return ` · <span class="pl-lock">📅 starts ${isNaN(d) ? 'soon' : esc2(d.toLocaleDateString(undefined,{weekday:'long', day:'numeric', month:'short'}))}</span>`;
+    }
+    if(!p.next) return ` · <span class="pl-lock">⭐ last one — finish “${esc2(p.current.title)}” to complete the plan</span>`;
+    return `<span class="pl-lock">🔒 Next: <b>${esc2(p.next.title)}</b> — opens as soon as you finish “${esc2(p.current.title)}”</span>`;
+  };
+})();
+</script>
 </body>
 </html>
