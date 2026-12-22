@@ -13560,7 +13560,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         <td>${esc(entry.username)}</td>
         <td>${esc(entry.title || '')}</td>
         <td>${esc(entry.dueDate || '—')}</td>
-        <td><span class="status-pill ${isCompleted ? 'status-approved' : (isHomeworkPublished(entry) ? 'status-pending' : 'status-pending')}" ${!isCompleted && !isHomeworkPublished(entry) ? 'style="background:var(--accent-wash);color:var(--signal);border-color:rgba(var(--accent-rgb),0.35);"' : ''}>${isCompleted ? 'completed' : (isHomeworkPublished(entry) ? 'assigned' : (typeof planLocked === 'function' && planLocked(entry) ? '🔒 opens after the one before' : '🕒 scheduled ' + new Date(entry.publishAt).toLocaleDateString()))}</span></td>
+        <td><span class="status-pill ${isCompleted ? 'status-approved' : (isHomeworkPublished(entry) ? 'status-pending' : 'status-pending')}" ${!isCompleted && !isHomeworkPublished(entry) ? 'style="background:var(--accent-wash);color:var(--signal);border-color:rgba(var(--accent-rgb),0.35);"' : ''}>${isCompleted ? 'completed' : (isHomeworkPublished(entry) ? 'assigned' : (typeof planLocked === 'function' && planLocked(entry) ? '🔒 Locked' : '🕒 scheduled ' + new Date(entry.publishAt).toLocaleDateString()))}</span></td>
         <td>${isCompleted && entry.score ? `${entry.score.correct}/${entry.score.total} (${entry.score.pct}%)` : '—'}</td>
         <td style="white-space:nowrap;">
           ${!isCompleted ? `<button class="student-action-btn mark-complete-btn" title="Use this if a student says they finished it but it's still stuck on Assigned">Mark completed</button>` : ''}
@@ -15977,7 +15977,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           </div>
         </div>
         <div class="sp-bar" role="img" aria-label="${pct}% done"><span style="width:${pct}%"></span></div>
-        <div class="sp-next">${nextLine}${behind > 1 ? ` <span style="color:var(--warn);">· ${behind} behind the plan's dates</span>` : ''}</div>
+        <div class="sp-next">${nextLine}${upcoming.length ? ` <span class="lk-pill">🔒 ${upcoming.length} locked</span>` : ''}</div>
         <div class="sp-confirm" hidden></div>
       </div>`;
     });
@@ -25707,16 +25707,17 @@ $$);`;
 
     const flags = [];
     if(recentAbsent >= 2) flags.push({ key: 'absent', text: `${recentAbsent} absences in 2 weeks` });
-    // Plans show one homework at a time, so "behind" is counted from the plan's own dates.
-    const behind = (cdData.hwBy.get(u) || []).filter(h => h.fromPlan && !h.isRetake && h.status !== 'completed' && h.publishAt && new Date(h.publishAt).getTime() <= now).length;
-    if(behind >= 3) flags.push({ key: 'hw', text: `${behind} homeworks behind the plan` });
+    // Locked plan homework is never counted as "not done": only what is open now.
+    const locked = (cdData.hwBy.get(u) || []).filter(h => h.status !== 'completed' && planLocked(h)).length;
+    const stuck = Math.max(0, ...waiting.filter(h => h.fromPlan && !h.isRetake).map(h => cdDaysAgo(hwOpenedAt(h)) || 0));
+    if(stuck >= 3) flags.push({ key: 'hw', text: `on the same homework for ${stuck} days` });
     else if(waiting.length >= 3) flags.push({ key: 'hw', text: `${waiting.length} homeworks waiting` });
     if(avgPct !== null && avgPct < 60) flags.push({ key: 'low', text: `average ${avgPct}%` });
     if(trend !== null && trend <= -15) flags.push({ key: 'drop', text: `dropped ${Math.abs(trend)} points` });
     if(!plan) flags.push({ key: 'noplan', text: 'no plan', soft: true });
 
     const exam = examDateFor(st, cdData.courses);
-    return { st, sess, marked, attendancePct, recentAbsent, hw, done, waiting, behind, hwPct, scores, avgPct, hwAvg, examAvg, trend, plan,
+    return { st, sess, marked, attendancePct, recentAbsent, hw, done, waiting, locked, stuck, hwPct, scores, avgPct, hwAvg, examAvg, trend, plan,
       flags, urgent: flags.filter(f => !f.soft), examDays: exam ? daysUntilExam(exam.date) : null };
   }
 
@@ -26055,7 +26056,7 @@ $$);`;
       noplan: all.filter(m => !m.plan),
       low: all.filter(m => m.avgPct !== null && m.avgPct < 60),
     };
-    const rows = (groups[cdTrackFilter] || all).slice().sort((a, b) => (b.behind + b.waiting.length) - (a.behind + a.waiting.length) || (a.avgPct ?? 101) - (b.avgPct ?? 101) || a.st.username.localeCompare(b.st.username));
+    const rows = (groups[cdTrackFilter] || all).slice().sort((a, b) => b.waiting.length - a.waiting.length || b.stuck - a.stuck || (a.avgPct ?? 101) - (b.avgPct ?? 101) || a.st.username.localeCompare(b.st.username));
     const notDone = all.reduce((s, m) => s + m.waiting.length, 0);
     const markPill = s => `<span class="cd-pill ${s.pct >= 75 ? 'good' : s.pct >= 50 ? 'mid' : 'bad'}" title="${esc((s.kind === 'exam' ? 'Exam: ' : 'HW: ') + (s.title || ''))}">${Math.round(s.pct)}%</span>`;
     el.innerHTML = `
@@ -26081,13 +26082,13 @@ $$);`;
             </div>
           </div>
           <div class="cd-track-row"><span class="cd-track-k">Last marks</span><span class="cd-pills">${m.scores.slice(-5).reverse().map(markPill).join('') || '<span class="cd-muted">no marks yet</span>'}</span></div>
-          <div class="cd-track-row"><span class="cd-track-k">Plan</span><span>${m.plan ? `📋 ${esc(m.plan.name)} · <b>${m.plan.done}/${m.plan.total}</b> done${m.behind ? ` · <span class="cd-warn-text">${m.behind} behind the plan</span>` : ''}` : '<span class="cd-warn-text">No plan yet</span>'}</span></div>
-          <div class="cd-track-row top"><span class="cd-track-k">Not done</span>
+          <div class="cd-track-row"><span class="cd-track-k">Plan</span><span>${m.plan ? `📋 ${esc(m.plan.name)} · <b>${m.plan.done}/${m.plan.total}</b> done${m.locked ? ` <span class="lk-pill">🔒 ${m.locked} locked</span>` : ''}` : '<span class="cd-warn-text">No plan yet</span>'}</span></div>
+          <div class="cd-track-row top"><span class="cd-track-k">Open now</span>
             ${m.waiting.length ? `<ul class="cd-hw-list cd-track-hw">${list.map(h => {
               const d = Math.max(0, cdDaysAgo(hwOpenedAt(h)) || 0);
               return `<li><span>${esc(h.title || 'Homework')}</span><span class="cd-hw-age ${d >= 3 ? 'late' : ''}">${d <= 0 ? 'given today' : d === 1 ? 'given 1 day ago' : 'given ' + d + ' days ago'}</span></li>`;
             }).join('')}${m.waiting.length > 4 ? `<li><button type="button" class="cd-track-more" data-u="${esc(u)}">${open ? 'Show less' : `+${m.waiting.length - 4} more`}</button></li>` : ''}</ul>`
-              : '<span class="cd-ok">✓ All homework done</span>'}
+              : `<span class="cd-ok">✓ ${m.locked ? 'Nothing open right now' : 'All homework done'}</span>`}
           </div>
           <div class="cd-track-acts">
             <button type="button" class="btn btn-primary cd-small" data-tact="plan" data-u="${esc(u)}">📋 ${m.plan ? 'Change plan' : 'Add a plan'}</button>
@@ -26428,7 +26429,7 @@ $$);`;
       const lastTs = g.rows.map(r => r.h.submittedAt || r.h.publishAt || r.h.ts).filter(Boolean).sort().pop() || null;
       return { ...g, released, done, avg: pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null,
         completion: released.length ? Math.round(released.filter(r => r.h.status === 'completed').length / released.length * 100) : null,
-        waiting: released.filter(r => r.h.status !== 'completed'), scheduled: g.rows.filter(r => !isHomeworkPublished(r.h)), firstPub, lastTs };
+        waiting: released.filter(r => r.h.status !== 'completed'), scheduled: g.rows.filter(r => !isHomeworkPublished(r.h) && !planLocked(r.h)), locked: g.rows.filter(r => planLocked(r.h)), firstPub, lastTs };
     }).sort((a, b) => new Date(b.lastTs || 0) - new Date(a.lastTs || 0));
   }
 
@@ -26452,7 +26453,7 @@ $$);`;
     const groups = cdHwGroups();
     const q = cdNorm(document.getElementById('cdSearch').value);
     const shown = groups.filter(g => (!q || cdNorm(g.title).includes(q) || g.rows.some(r => cdNorm(r.st.username).includes(q))) &&
-      (cdHwListFilter === 'all' || (cdHwListFilter === 'waiting' && g.waiting.length) || (cdHwListFilter === 'scheduled' && g.scheduled.length)));
+      (cdHwListFilter === 'all' || (cdHwListFilter === 'waiting' && g.waiting.length) || (cdHwListFilter === 'scheduled' && g.scheduled.length) || (cdHwListFilter === 'locked' && g.locked.length)));
     const allRel = groups.reduce((s, g) => s + g.released.length, 0);
     const allDone = groups.reduce((s, g) => s + g.released.filter(r => r.h.status === 'completed').length, 0);
     const avgs = groups.flatMap(g => g.done.map(r => r.h.score && r.h.score.pct).filter(v => typeof v === 'number'));
@@ -26475,7 +26476,7 @@ $$);`;
       </section>
 
       <div class="cd-filters">
-        ${[['all', `All ${groups.length}`], ['waiting', `⏳ Someone hasn't finished ${groups.filter(g => g.waiting.length).length}`], ['scheduled', `🕒 Scheduled ${groups.filter(g => g.scheduled.length).length}`]]
+        ${[['all', `All ${groups.length}`], ['waiting', `⏳ Someone hasn't finished ${groups.filter(g => g.waiting.length).length}`], ['locked', `🔒 Locked ${groups.filter(g => g.locked.length).length}`], ['scheduled', `🕒 Scheduled ${groups.filter(g => g.scheduled.length).length}`]]
           .map(([k, l]) => `<button type="button" class="cd-chip${cdHwListFilter === k ? ' active' : ''}" data-hf="${k}">${l}</button>`).join('')}
       </div>
       <div class="cd-hwall">${shown.map((g, gi) => {
@@ -26489,7 +26490,7 @@ $$);`;
             <span class="cd-hw-rings">${cdRing(g.completion, 58, { stroke: 6 })}${cdRing(g.avg, 58, { stroke: 6, colour: undefined })}</span>
             <span class="cd-hw-group-main">
               <span class="cd-hw-title">${esc(g.title)}</span>
-              <span class="cd-muted">${g.rows.length} student${g.rows.length === 1 ? '' : 's'} · ${g.done.length} done${g.waiting.length ? ` · <b class="cd-warn">${g.waiting.length} waiting</b>` : ''}${g.scheduled.length ? ` · 🕒 ${g.scheduled.length} scheduled` : ''}${g.firstPub ? ` · from ${esc(cdFmtDay(cdDay(g.firstPub)))}` : ''}</span>
+              <span class="cd-muted">${g.rows.length} student${g.rows.length === 1 ? '' : 's'} · ${g.done.length} done${g.waiting.length ? ` · <b class="cd-warn">${g.waiting.length} waiting</b>` : ''}${g.locked.length ? ` · 🔒 ${g.locked.length} locked` : ''}${g.scheduled.length ? ` · 🕒 ${g.scheduled.length} scheduled` : ''}${g.firstPub ? ` · from ${esc(cdFmtDay(cdDay(g.firstPub)))}` : ''}</span>
               <span class="cd-muted cd-hw-legend">left ring: handed in · right ring: average mark${g.avg !== null ? ` ${g.avg}%` : ''}</span>
             </span>
             <span class="cd-hw-caret" aria-hidden="true">${open ? '▴' : '▾'}</span>
@@ -26501,7 +26502,7 @@ $$);`;
               const status = h.status === 'completed'
                 ? `${h.score && typeof h.score.pct === 'number' ? pill(h.score.pct) : '<span class="cd-pill good">done</span>'} <span class="cd-muted">${h.submittedAt ? esc(new Date(h.submittedAt).toLocaleDateString(undefined, { day:'numeric', month:'short' })) : ''}</span>`
                 : pub ? `<span class="cd-hw-state waiting">⏳ waiting ${Math.max(0, cdDaysAgo(hwOpenedAt(h)) || 0)}d</span>`
-                : `<span class="cd-hw-state sched">${planLocked(h) ? '🔒 locked' : `🕒 ${esc(cdFmtDay(cdDay(h.publishAt)))}`}</span>`;
+                : `<span class="cd-hw-state sched">${planLocked(h) ? '<span class="lk-pill">🔒 Locked</span>' : `🕒 ${esc(cdFmtDay(cdDay(h.publishAt)))}`}</span>`;
               return `<div class="cd-hw-row">
                 <span class="cd-hw-student">${esc(r.st.username)}</span>
                 <span class="cd-hw-status">${status}</span>
@@ -28401,7 +28402,8 @@ $$);`;
         done: base.filter(h => h.status === 'completed'),
         low: base.filter(h => h.status === 'completed' && h.score && h.score.pct < 60),
         retake: base.filter(h => h.retakeRequired || h.isRetake),
-        later: base.filter(h => !released(h)),
+        locked: base.filter(h => planLocked(h)),
+        later: base.filter(h => !released(h) && !planLocked(h)),
       };
       const rows = (groups[qHwFilter] || base).slice().sort((a, b) => new Date(b.publishAt || b.ts || 0) - new Date(a.publishAt || a.ts || 0));
       const rel = base.filter(released), doneN = groups.done.length;
@@ -28413,11 +28415,12 @@ $$);`;
         <div class="cd-rings cd-rings-sm">
           <div class="cd-ring-card">${qRing(rel.length ? Math.round(doneN / rel.length * 100) : null, 96, { tone: 'signal', sub: `${doneN}/${rel.length}` })}<div class="cd-ring-label">Released homework done</div></div>
           <div class="cd-ring-card">${qRing(avg, 96, { sub: `${scored.length} marked` })}<div class="cd-ring-label">Average mark</div></div>
-          <div class="cd-ring-card">${qRing(null, 96, { centre: String(groups.waiting.length), sub: 'not done', colour: groups.waiting.length ? 'var(--ember)' : undefined })}<div class="cd-ring-label">Waiting to be done</div></div>
+          <div class="cd-ring-card">${qRing(null, 96, { centre: String(groups.waiting.length), sub: 'not done', colour: groups.waiting.length ? 'var(--ember)' : undefined })}<div class="cd-ring-label">Open and not done</div></div>
+          <div class="cd-ring-card">${qRing(null, 96, { centre: String(groups.locked.length), sub: 'locked' })}<div class="cd-ring-label">🔒 Not open yet</div></div>
         </div>
         <div class="cd-filters">
           <select id="qHwStudent" aria-label="Student"><option value="">${allStudents ? 'All students' : 'All my students'}</option>${names.map(n => `<option value="${esc(n)}"${qN(n) === qN(qHwStudent) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
-          ${[['all', 'All'], ['waiting', '⏳ Not done'], ['done', '✅ Done'], ['low', '📉 Under 60%'], ['retake', '🔁 Retakes'], ['later', '🗓️ Not released yet']].map(([k, l]) => `<button type="button" class="cd-chip${qHwFilter === k ? ' active' : ''}" data-hf="${k}">${l} ${groups[k].length}</button>`).join('')}
+          ${[['all', 'All'], ['waiting', '⏳ Not done'], ['done', '✅ Done'], ['low', '📉 Under 60%'], ['retake', '🔁 Retakes'], ['locked', '🔒 Locked'], ['later', '🗓️ Scheduled']].map(([k, l]) => `<button type="button" class="cd-chip${qHwFilter === k ? ' active' : ''}" data-hf="${k}">${l} ${groups[k].length}</button>`).join('')}
         </div>
         <div class="qh-list">${rows.map(h => {
           const isDone = h.status === 'completed', isRel = released(h);
@@ -28428,7 +28431,7 @@ $$);`;
           const topics = h.topics && typeof h.topics === 'object' ? Object.entries(h.topics) : [];
           return `<section class="cd-card qh-row ${isDone ? 'is-done' : isRel ? 'is-wait' : 'is-later'}">
             <div class="qh-head">
-              ${pct !== null ? qRing(pct, 54, { stroke: 6 }) : `<span class="qh-state">${isRel ? '⏳' : '🗓️'}</span>`}
+              ${pct !== null ? qRing(pct, 54, { stroke: 6 }) : `<span class="qh-state">${isRel ? '⏳' : planLocked(h) ? '🔒' : '🗓️'}</span>`}
               <div class="qh-main">
                 <b>${esc(h.title || 'Homework')}</b>
                 <span class="cd-muted">👤 ${esc(h.username)}${h.fromPlan ? ` · 📋 ${esc(h.fromPlan)}` : ''}${h.isRetake ? ' · 🔁 retake' : ''}</span>
@@ -28436,8 +28439,8 @@ $$);`;
               ${isDone ? `<button type="button" class="btn btn-ghost cd-small qh-open" data-id="${esc(h.id)}" data-u="${esc(h.username)}">🔍 Every answer</button>` : ''}
             </div>
             <div class="qh-facts">
-              <span><b>Released</b>${isRel ? fmt(hwOpenedAt(h)) : planLocked(h) ? '🔒 after the one before' : 'on ' + fmt(h.publishAt)}</span>
-              <span><b>Status</b>${isDone ? `<span class="cd-ok">Done ${fmt(h.submittedAt)}</span>` : isRel ? `<span class="qh-late">Not done${late ? ` · ${late} day${late === 1 ? '' : 's'}` : ' · today'}</span>` : planLocked(h) ? '🔒 Locked' : 'Not released yet'}</span>
+              <span><b>Released</b>${isRel ? fmt(hwOpenedAt(h)) : planLocked(h) ? 'after the one before it' : 'on ' + fmt(h.publishAt)}</span>
+              <span><b>Status</b>${isDone ? `<span class="cd-ok">Done ${fmt(h.submittedAt)}</span>` : isRel ? `<span class="qh-late">Not done${late ? ` · ${late} day${late === 1 ? '' : 's'}` : ' · today'}</span>` : planLocked(h) ? '<span class="lk-pill">🔒 Locked</span>' : 'Not released yet'}</span>
               <span><b>Mark</b>${isDone && h.score ? `${h.score.correct}/${h.score.total} (${h.score.pct}%)` : '—'}</span>
               <span><b>Questions</b>${h.questionCount || '—'}</span>
               ${took !== null ? `<span><b>Finished after</b>${took === 0 ? 'same day' : took + ' day' + (took === 1 ? '' : 's')}</span>` : ''}
@@ -28615,15 +28618,15 @@ $$);`;
     return [...map.values()].map(g => {
       g.rows.sort((a, b) => new Date(a.publishAt || a.ts || 0) - new Date(b.publishAt || b.ts || 0) || new Date(a.ts || 0) - new Date(b.ts || 0));
       planNote(g.rows);
-      const late = g.rows.filter(h => h.status !== 'completed' && h.publishAt && new Date(h.publishAt).getTime() <= Date.now()).length;
+      const locked = g.rows.filter(h => planLocked(h)).length;
       const released = g.rows.filter(qReleased), done = g.rows.filter(h => h.status === 'completed');
       const scored = done.filter(h => h.score && typeof h.score.pct === 'number');
       const next = g.rows.find(h => !qReleased(h));
       const waiting = released.filter(h => h.status !== 'completed');
-      return { ...g, total: g.rows.length, released: released.length, done: done.length, waiting: waiting.length, late,
+      return { ...g, total: g.rows.length, released: released.length, done: done.length, waiting: waiting.length, locked,
         avg: scored.length ? Math.round(scored.reduce((a, h) => a + h.score.pct, 0) / scored.length) : null,
         next, finished: done.length === g.rows.length, start: g.rows[0] && (g.rows[0].publishAt || g.rows[0].ts) };
-    }).sort((a, b) => a.finished - b.finished || b.late - a.late || a.username.localeCompare(b.username));
+    }).sort((a, b) => a.finished - b.finished || b.waiting - a.waiting || a.username.localeCompare(b.username));
   }
   function qPlansHtml(hwRows){
     const groups = qPlanGroups(hwRows);
@@ -28638,13 +28641,14 @@ $$);`;
         <div class="qp-facts">
           <span><b>Done</b>${g.done} of ${g.total}</span>
           <span><b>Opened</b>${g.released} of ${g.total}</span>
-          <span><b>Behind plan</b>${g.late ? `<span class="qh-late">${g.late}</span>` : '0'}</span>
+          <span><b>Not done</b>${g.waiting ? `<span class="qh-late">${g.waiting}</span>` : '0'}</span>
+          <span><b>Locked</b>${g.locked ? `🔒 ${g.locked}` : '0'}</span>
           <span><b>Next</b>${g.finished ? '✅ finished' : g.next ? `${esc(g.next.title || 'Homework')} · ${planLocked(g.next) ? '🔒 after the current one' : esc(qFmtDay(g.next.publishAt))}` : 'last one open'}</span>
         </div>
         <details class="qp-rows"><summary>Every homework in this plan (${g.total})</summary>
           <ul>${g.rows.map((h, i) => `<li class="${h.status === 'completed' ? 'ok' : qReleased(h) ? 'wait' : 'later'}">
             <span>Day ${i + 1} · ${esc(h.title || 'Homework')}</span>
-            <span>${h.status === 'completed' ? (h.score ? qPill(h.score.pct) : '✓') : qReleased(h) ? '<span class="qh-late">not done</span>' : `<span class="cd-muted">${planLocked(h) ? '🔒' : esc(qFmtDay(h.publishAt))}</span>`}</span>
+            <span>${h.status === 'completed' ? (h.score ? qPill(h.score.pct) : '✓') : qReleased(h) ? '<span class="qh-late">not done</span>' : `<span class="cd-muted">${planLocked(h) ? '<span class="lk-pill">🔒 Locked</span>' : esc(qFmtDay(h.publishAt))}</span>`}</span>
           </li>`).join('')}</ul>
         </details>
       </section>`).join('')}</div>`;
@@ -31496,12 +31500,13 @@ function scWire(){
             sub: ['Done', plan, h.retakeRequired ? 'retake needed' : ''].filter(Boolean).join(' · '),
             value: h.score ? `${h.score.correct}/${h.score.total} (${pct}%)` : 'Done', vcls: cls(pct) });
         } else {
-          const at = h.publishAt || h.ts;
+          const locked = planLocked(h);
+          const at = locked ? (h.publishAt || h.ts) : hwOpenedAt(h);
           if(!valid(at)) return;
-          const future = new Date(at) > new Date();
+          const future = !locked && !isHomeworkPublished(h);
           events.push({ kind: 'hw', icon: '📚', date: at, title: h.title || 'Homework',
-            sub: [future ? 'Scheduled' : 'Given', plan].filter(Boolean).join(' · '),
-            value: future ? 'Not open yet' : 'Not done yet', vcls: future ? 'sh-muted' : 'sh-bad' });
+            sub: [locked ? 'Opens after the one before it' : future ? 'Scheduled' : 'Given', plan].filter(Boolean).join(' · '),
+            value: locked ? '🔒 Locked' : future ? 'Not open yet' : 'Not done yet', vcls: locked ? 'sh-muted lk-pill' : future ? 'sh-muted' : 'sh-bad' });
         }
       });
       myAtt.forEach(a => {
@@ -31566,6 +31571,7 @@ function scWire(){
 
       const done = myHw.filter(h => h.status === 'completed');
       const openHw = myHw.filter(h => h.status !== 'completed' && isHomeworkPublished(h));
+      const lockedHw = myHw.filter(h => h.status !== 'completed' && planLocked(h));
       const hwAvg = done.filter(h => h.score).length ? Math.round(done.filter(h => h.score).reduce((s, h) => s + h.score.pct, 0) / done.filter(h => h.score).length) : null;
       const attPcts = myAtt.map(a => parseFloat(a.pct)).filter(n => !isNaN(n));
       const attAvg = attPcts.length ? Math.round(attPcts.reduce((a, b) => a + b, 0) / attPcts.length) : null;
@@ -31577,7 +31583,7 @@ function scWire(){
 
       $('shCards').innerHTML = `
         <div class="sh-card big"><span>Expected score</span><b>${esc(expTitle)}</b><small>${esc(expSub)}</small></div>
-        <div class="sh-card"><span>Homework</span><b>${done.length} / ${done.length + openHw.length}</b><small>${hwAvg != null ? `average ${hwAvg}%` : 'no marks yet'} · ${openHw.length} not done</small></div>
+        <div class="sh-card"><span>Homework</span><b>${done.length} / ${done.length + openHw.length}</b><small>${hwAvg != null ? `average ${hwAvg}%` : 'no marks yet'} · ${openHw.length} not done${lockedHw.length ? ` · 🔒 ${lockedHw.length} locked` : ''}</small></div>
         <div class="sh-card"><span>Exams & quizzes</span><b>${myAtt.length}</b><small>${attAvg != null ? `average ${attAvg}%` : 'none yet'}</small></div>
         <div class="sh-card"><span>Attendance</span><b>${marked.length ? `${came.length} / ${marked.length}` : '—'}</b><small>${marked.length ? `${Math.round(came.length / marked.length * 100)}% of marked sessions` : 'nothing marked yet'}</small></div>
         <div class="sh-card"><span>Videos watched</span><b>${videoMin} min</b><small>${Object.keys(student.recordingStats || {}).length} recording${Object.keys(student.recordingStats || {}).length === 1 ? '' : 's'}</small></div>
@@ -32087,7 +32093,7 @@ function scWire(){
       const days = (plan.entries || []).reduce((m, e) => Math.max(m, e.day || 0), 0);
       const hw = (plan.entries || []).reduce((s, e) => s + planEntrySources(e).length, 0);
       $('pgTitle').textContent = `👥 Give “${plan.name}”`;
-      $('pgSum').textContent = `${hw} homework${hw === 1 ? '' : 's'} over ${days} day${days === 1 ? '' : 's'}${plan.createdBy ? ` · made by ${plan.createdBy}` : ''}. Each day's homework opens on its own morning, starting from the date you pick.`;
+      $('pgSum').textContent = `${hw} homework${hw === 1 ? '' : 's'} over ${days} day${days === 1 ? '' : 's'}${plan.createdBy ? ` · made by ${plan.createdBy}` : ''}. Day 1 opens on the date you pick. After that, each homework opens when the student finishes the one before it.`;
       $('pgHint').textContent = ''; $('pgHint').className = 'cd-hint';
       $('pgSearch').value = '';
       const t = new Date(); $('pgStart').value = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
@@ -35213,6 +35219,7 @@ function scWire(){
 
 <!-- ============ COURSE PLANS: NEXT HOMEWORK OPENS WHEN THE LAST ONE IS FINISHED ============ -->
 <style>
+.lk-pill{display:inline-block;width:fit-content;justify-self:start;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:var(--panel-2);color:var(--muted) !important;font-size:.78rem;font-weight:600;white-space:nowrap}
 .qsp > :first-child{flex:0 0 54px}
 .qsp-main{flex:1}
 .qsp-main .pl-lock{display:block;margin-top:6px;padding:7px 10px;border-radius:10px;background:var(--accent-wash);color:var(--text, inherit);font-size:.82rem;line-height:1.35}
