@@ -13,3 +13,20 @@ self.addEventListener('fetch', e => {
   if(e.request.mode === 'navigate') e.respondWith(fetch(e.request, { cache: 'no-cache' }).catch(() => caches.match('/offline.html')));
   else if(url.pathname === '/app-192.png') e.respondWith(fetch(e.request).catch(() => caches.match('/app-192.png')));
 });
+
+// Notifications
+self.addEventListener('push', e => {
+  let d = {}; try{ d = e.data.json(); }catch(x){}
+  e.waitUntil(self.registration.showNotification(d.title || 'Mr. Mohamed Ibrahim', {
+    body: d.body || '', icon: '/app-192.png', badge: '/badge.png', tag: d.tag || undefined, renotify: !!d.tag, data: { tab: d.tab || 'tabOverview' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const tab = (e.notification.data && e.notification.data.tab) || 'tabOverview';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async list => {
+    const w = list.find(c => new URL(c.url).search === '?app=1') || list[0];
+    if(w){ await w.focus().catch(() => {}); w.postMessage({ openTab: tab }); }
+    else await self.clients.openWindow('/?app=1#go=' + tab);
+  }));
+});

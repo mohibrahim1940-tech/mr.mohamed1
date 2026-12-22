@@ -15,7 +15,15 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<script>try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && /^(\?app=1)?$/.test(location.search)){ document.documentElement.classList.add('is-app'); if(localStorage.getItem('mi-app-user')) document.documentElement.classList.add('app-wait'); } }catch(e){}</script>
+<script>try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && /^(\?app=1)?$/.test(location.search)){ document.documentElement.classList.add('is-app'); if(localStorage.getItem('mi-app-user')) document.documentElement.classList.add('app-wait'); setTimeout(function(){ document.documentElement.classList.add('app-ready'); }, 12000); } }catch(e){}</script>
+<style>
+/* App only: the logo shows until the app design is ready, so the website is never seen while loading */
+html.is-app{background:var(--ink,#0B0D12)}
+html.is-app:not(.app-ready) body{visibility:hidden !important}
+html.is-app:not(.app-ready) body *{visibility:hidden !important}
+html.is-app:not(.app-ready)::before{content:'';position:fixed;left:50%;top:50%;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:34px;background:url(/app-192.png) center/cover no-repeat}
+html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#studentDashboard):not(#paymentPage){display:none !important}
+</style>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mr. Mohamed">
@@ -35445,6 +35453,8 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
   const quick = mk('appq', ['tabSkills','tabMistakes','tabSessionPdfs','tabAssistantChat'].map(k => `<button type="button" data-t="${k}">${tile(k)}${k === 'tabSessionPdfs' ? 'PDFs' : k === 'tabAssistantChat' ? 'Ask' : T[k][0]}</button>`).join(''));
   const rem = $('sessionReminder'); if(rem) rem.after(quick);
 
+  root.classList.add('app-ready');
+
   welcome.addEventListener('click', e => {
     const w = e.target.closest('[data-w]'), s = e.target.closest('[data-s]');
     if(w) openAuthModal(w.dataset.w);
@@ -35476,7 +35486,7 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
     const a = e.target.closest('.appmore [data-a]'); if(!a) return;
     if(a.dataset.a === 'wa') window.open('https://wa.me/201093875919?text=' + encodeURIComponent('Hi, I have a question about my account'), '_blank', 'noopener');
     if(a.dataset.a === 'theme') document.querySelector('[data-theme-toggle]').click();
-    if(a.dataset.a === 'out' && confirm('Log out of the app?')){ appForget(); location.reload(); }
+    if(a.dataset.a === 'out' && confirm('Log out of the app?')){ appForget(); Promise.race([window.__pushOff || 0, new Promise(r => setTimeout(r, 3000))]).then(() => location.reload()); }
   });
   // Any part of the site that opens a tab keeps the app menu in step.
   document.querySelectorAll('.dash-tab-btn').forEach(b => b.addEventListener('click', () => {
@@ -35639,10 +35649,10 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
   }
   const applied = window.applySignedInState;
   window.applySignedInState = function(...a){ const r = applied.apply(this, a); try{ menuLogout(); }catch(e){} return r; };
-  (async function restore(){
+  window.addEventListener('DOMContentLoaded', async function restore(){
     const ready = () => document.documentElement.classList.remove('app-wait');
     try{ await restoreNow(); }finally{ ready(); }
-  })();
+  }, { once: true });
   async function restoreNow(){
     if(!isPhoneApp()) return;
     let saved = null; try{ saved = JSON.parse(get(KEY) || 'null'); }catch(e){}
@@ -35657,6 +35667,102 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
       retryQueuedMistakeSaves(); flushPendingSubmits(); updateConnectionBanner();
     }catch(e){ console.warn('app sign-in', e); }
   }
+})();
+</script>
+<!-- ============ PHONE APP NOTIFICATIONS ============ -->
+<style>
+.pn-card{display:flex;align-items:center;gap:13px;margin:0 0 16px;padding:14px;border-radius:20px;border:1px solid var(--line);background:var(--panel)}
+.pn-card i{flex:0 0 46px;height:46px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(135deg,#f59e0b,#ef6c3a);color:#fff}
+.pn-card div{flex:1;min-width:0}.pn-card b{display:block;font-size:.98rem}.pn-card span{display:block;color:var(--muted);font-size:.81rem;line-height:1.35;margin-top:2px}
+.pn-card .btn{flex:0 0 auto;padding:10px 15px;font-size:.86rem}
+.pn-card .pn-x{background:none;border:0;color:var(--muted);font-size:1.1rem;align-self:flex-start;padding:4px;margin:-6px -6px 0 -4px}
+.am-l .pn-st{margin-left:auto;font-size:.8rem;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 11px}
+.am-l .pn-st.on{color:#22c58b;border-color:#22c58b}
+</style>
+<script>
+(function(){
+  const root = document.documentElement;
+  if(!root.classList.contains('is-app')) return;
+  const FN = SUPABASE_URL + '/functions/v1/push-notify', LS = 'mi-push', $ = id => document.getElementById(id);
+  const get = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } }, set = (k, v) => { try{ v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){} };
+  const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const bell = '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>';
+  const call = async body => {
+    const r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); if(!r.ok) throw new Error(j.error || r.status); return j;
+  };
+  const raw = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const me = () => (typeof currentStudent !== 'undefined' && currentStudent) || null;
+  const isOn = () => can && Notification.permission === 'granted' && get(LS) === 'on';
+  async function connect(){
+    const reg = await navigator.serviceWorker.ready, key = (await call({ action: 'key' })).key;
+    let sub = await reg.pushManager.getSubscription();
+    if(sub && sub.options && sub.options.applicationServerKey){
+      const a = new Uint8Array(sub.options.applicationServerKey), b = raw(key);
+      if(a.length !== b.length || a.some((x, i) => x !== b[i])){ await sub.unsubscribe(); sub = null; }
+    }
+    if(!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw(key) });
+    await call({ action: 'on', username: me().username, hash: me().passwordHash || '', sub: sub.toJSON() });
+    set(LS, 'on');
+  }
+  async function disconnect(mark){
+    try{
+      const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+      if(sub){ await call({ action: 'off', endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    }catch(e){}
+    set(LS, mark);
+  }
+  function info(title, steps, note){
+    $('appSheetT').textContent = title; $('appSteps').innerHTML = steps.map(x => `<li><div>${x}</div></li>`).join(''); $('appNote').textContent = note || ''; $('appSheet').hidden = false;
+  }
+  const blocked = () => info('Notifications are turned off on your phone', /iPhone|iPad/.test(navigator.userAgent)
+    ? ['Open your phone\'s <b>Settings</b>.', 'Tap <b>Notifications</b>, then <b>Mr. Mohamed</b>.', 'Turn on <b>Allow Notifications</b>, then open this app again.']
+    : ['Press and hold the app icon, then tap <b>App info</b>.', 'Tap <b>Notifications</b> and turn them on.', 'Open this app again.']);
+  async function turnOn(btn){
+    if(!can) return info('Update your phone first', ['Notifications need a newer phone version.', 'Update your phone, then open this app again.'], 'iPhone needs iOS 16.4 or later.');
+    if(Notification.permission === 'denied') return blocked();
+    const old = btn && btn.textContent; if(btn){ btn.disabled = true; btn.textContent = '…'; }
+    try{
+      const p = await Notification.requestPermission();
+      if(p === 'granted') await connect(); else if(p === 'denied') blocked();
+    }catch(e){ console.warn('notifications', e); alert('Could not turn on notifications. Check your internet and try again.'); }
+    if(btn){ btn.disabled = false; btn.textContent = old; }
+    card(); row();
+  }
+  function card(){
+    document.querySelectorAll('.pn-card').forEach(x => x.remove());
+    if(!me() || !can || isOn() || get(LS) === 'off' || Number(get('mi-push-hide') || 0) > Date.now()) return;
+    const q = document.querySelector('.appq'); if(!q) return;
+    const d = document.createElement('div'); d.className = 'pn-card';
+    d.innerHTML = `<i>${bell}</i><div><b>Turn on notifications</b><span>Sessions, new recordings, homework and answers.</span></div><button type="button" class="btn btn-primary">Turn on</button><button type="button" class="pn-x" aria-label="Hide">×</button>`;
+    d.querySelector('.btn').onclick = e => turnOn(e.currentTarget);
+    d.querySelector('.pn-x').onclick = () => { set('mi-push-hide', String(Date.now() + 5 * 864e5)); card(); };
+    q.after(d);
+  }
+  // On/off switch on the More page.
+  function row(){
+    const l = document.querySelector('.appmore .am-l'); if(!l) return;
+    let b = l.querySelector('[data-pn]');
+    if(!b){ b = document.createElement('button'); b.type = 'button'; b.dataset.pn = '1'; l.prepend(b);
+      b.onclick = async () => { if(isOn()){ if(!confirm('Turn off notifications?')) return; b.disabled = true; await disconnect('off'); b.disabled = false; row(); } else turnOn(); }; }
+    b.innerHTML = `${bell.replace(/23/g, '21')}Notifications<span class="pn-st${isOn() ? ' on' : ''}">${isOn() ? 'On' : 'Off'}</span>`;
+  }
+  const box = document.querySelector('.appmore'); if(box) new MutationObserver(() => { if(!box.querySelector('[data-pn]')) row(); }).observe(box, { childList: true });
+  // Tapping a notification opens the right page.
+  const go = t => { const b = /^tab[A-Za-z]+$/.test(t || '') && document.querySelector(`.dash-tab-btn[data-dashtab="${t}"]`); if(b && me()) b.click(); };
+  if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.openTab) go(e.data.openTab); });
+  const applied = window.applySignedInState;
+  window.applySignedInState = function(...a){
+    const r = applied.apply(this, a);
+    const want = (location.hash.match(/go=(tab[A-Za-z]+)/) || [])[1];
+    if(want){ history.replaceState(history.state, '', location.pathname + location.search); setTimeout(() => go(want), 50); }
+    if(isOn()) connect().catch(e => console.warn('notifications', e));   // keeps this phone linked to this student
+    card(); if(navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+    return r;
+  };
+  // Logging out stops this phone getting that student's notifications.
+  const forget = window.appForget;
+  window.appForget = function(){ forget(); if(can && get(LS) === 'on') window.__pushOff = disconnect(null); };
 })();
 </script>
 </body>
