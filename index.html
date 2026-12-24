@@ -6719,6 +6719,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="admin-tab" data-tab="examsPanel" data-roles="admin,act-admin">Exams &amp; Questions</button>
       <button class="admin-tab" data-tab="studentsPanel" data-roles="admin,assistant,act-admin">Students</button>
       <button class="admin-tab" data-tab="homeworkPanel" data-roles="admin,assistant,act-admin">Homework</button>
+      <button class="admin-tab" data-tab="strikesPanel" data-roles="admin">⚠️ Strikes</button>
       <button class="admin-tab" data-tab="ideasPanel" data-roles="admin,assistant,act-admin">💡 Ideas</button>
       <button class="admin-tab" data-tab="showcasePanel" data-roles="admin">🎬 Results videos</button>
       <button class="admin-tab" data-tab="skillsPanel" data-roles="admin,act-admin">Skills</button>
@@ -6860,6 +6861,12 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           <button class="btn btn-ghost" id="cancelExamBtn">Cancel</button>
         </div>
       </div>
+    </div>
+
+    <div class="admin-panel" id="strikesPanel">
+      <div class="admin-note">A strike is added at 10 PM when homework has been open for more than 24 hours and the student handed in nothing that day. One strike a day at most. Retakes and rest days don't count.</div>
+      <div class="admin-actions"><button type="button" class="btn btn-ghost" id="hsRefresh">Refresh</button></div>
+      <div id="hsBody"></div>
     </div>
 
     <div class="admin-panel" id="studentsPanel">
@@ -12992,6 +12999,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     const hash = await hashPassword(password);
     if(hash !== student.passwordHash) return { ok:false, reason:'wrongpass' };
     if(student.status === 'declined') return { ok:false, reason:'declined' };
+    if(student.status === 'suspended') return { ok:false, reason:'suspended' };
     if(student.status !== 'approved') return { ok:false, reason:'pending' };
     return { ok:true, student };
   }
@@ -22032,6 +22040,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     if(!result.ok){
       if(result.reason === 'pending'){
         errEl.textContent = "Your registration is still pending approval from Mr. Mohamed Ibrahim — check back soon.";
+      } else if(result.reason === 'suspended'){
+        errEl.textContent = window.SUSPENDED_TEXT;
       } else if(result.reason === 'declined'){
         errEl.textContent = "Your registration was declined. Message us on WhatsApp if you think this is a mistake.";
       } else if(result.reason === 'nostorage'){
@@ -34546,7 +34556,7 @@ function scWire(){
     if(!dash || !tabsBox) return;
     const GROUPS = [
       ['Home', ['adminOverviewPanel']],
-      ['Students', ['studentsPanel','homeworkPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
+      ['Students', ['studentsPanel','homeworkPanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
       ['Teaching', ['examsPanel','skillsPanel','plansPanel','sessionsPanel','spdfPanel','booksPanel','coursesPanel','questionAnalyticsPanel']],
       ['Parents & messages', ['waInboxPanel','aiReportsPanel','announcementsPanel','zoomChatPanel']],
       ['Money', ['paymentsPanel','financialPanel']],
@@ -35792,7 +35802,7 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
   });
   const BLUE = '#4c6fff', TEAL = '#0e9f9a', ORANGE = '#f0762b', GREEN = '#12a150', PURPLE = '#a24cf0', PINK = '#d6409f', RED = '#e5484d', GREY = '#5b6b8c';
   const GC = { Home: BLUE, Students: BLUE, Teaching: TEAL, 'Parents & messages': ORANGE, Money: GREEN, Team: PURPLE, Website: PINK, More: GREY };
-  const AI = { adminOverviewPanel:'home', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
+  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
     examsPanel:'exam', skillsPanel:'skill', plansPanel:'plan', sessionsPanel:'plan', spdfPanel:'pdf', booksPanel:'book', coursesPanel:'cap', questionAnalyticsPanel:'graph', waInboxPanel:'inbox', aiReportsPanel:'spark', announcementsPanel:'horn', zoomChatPanel:'zoom',
     paymentsPanel:'pay', financialPanel:'coins', assistantAcctsPanel:'users', assistantActivityPanel:'bars', qualityPanel:'medal', showcasePanel:'rec', ideasPanel:'bulb' };
   const shown = b => b && b.style.display !== 'none' && !b.hidden;
@@ -36029,6 +36039,140 @@ html.is-app #assistantDashModal .modal-box > .pn-card{padding:14px;margin:0 0 16
   // Logging out stops this phone getting that student's notifications.
   const forget = window.appForget;
   window.appForget = function(){ forget(); if(can && get(LS) === 'on' && !/^(admin|staff):/.test(get(WHO) || '')) window.__pushOff = disconnect(null); };
+})();
+</script>
+<!-- ============ HOMEWORK STRIKES AND SUSPENDED ACCOUNTS ============ -->
+<style>
+.hs-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.hs-top div{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.hs-top b{display:block;font-size:1.6rem;line-height:1.1}.hs-top span{color:var(--muted);font-size:.8rem}
+.hs-h{font-size:1rem;margin:22px 0 10px;display:flex;align-items:center;gap:8px}.hs-h small{color:var(--muted);font-weight:500}
+.hs-c{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.6fr) auto;gap:8px 18px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:0 0 10px}
+.hs-c.bad{border-color:rgba(229,72,77,.55);background:linear-gradient(0deg,rgba(229,72,77,.07),rgba(229,72,77,.07)),var(--panel)}
+.hs-n b{display:block;font-size:1rem;overflow-wrap:anywhere}.hs-n small{color:var(--muted);font-size:.78rem}
+.hs-d{display:flex;gap:5px;align-items:center;margin-top:7px}.hs-d i{width:16px;height:7px;border-radius:4px;background:var(--line)}.hs-d i.x{background:#f5a524}.bad .hs-d i.x{background:#e5484d}
+.hs-d em{font-style:normal;font-size:.76rem;font-weight:700;margin-left:4px;color:var(--muted)}
+.hs-l{font-size:.86rem;min-width:0;overflow-wrap:anywhere}.hs-l small{display:block;color:var(--muted);font-size:.76rem;margin-top:3px}
+.hs-a{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.hs-a button,.hs-a a{font:inherit;font-size:.82rem;font-weight:700;border-radius:11px;padding:9px 14px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);cursor:pointer;text-decoration:none}
+.hs-a .r{background:#d93a40;border-color:#d93a40;color:#fff}.hs-a .g{background:var(--signal);border-color:var(--signal);color:#fff}
+.hs-x{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px;font-size:.84rem}
+.hs-x div{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:5px 0}.hs-x span{min-width:0;overflow-wrap:anywhere}
+.hs-x button{flex:0 0 auto;background:none;border:0;color:var(--signal);font:inherit;font-weight:600;cursor:pointer;padding:4px 0}
+.hs-e{color:var(--muted);border:1px dashed var(--line);border-radius:16px;padding:16px;text-align:center;font-size:.9rem}
+.status-suspended{background:rgba(229,72,77,.14);color:#e5484d}
+.hs-me{display:flex;gap:13px;align-items:center;margin:0 0 16px;padding:14px 16px;border-radius:18px;border:1px solid rgba(245,165,36,.5);background:linear-gradient(0deg,rgba(245,165,36,.09),rgba(245,165,36,.09)),var(--panel)}
+.hs-me.bad{border-color:rgba(229,72,77,.55);background:linear-gradient(0deg,rgba(229,72,77,.09),rgba(229,72,77,.09)),var(--panel)}
+.hs-me u{text-decoration:none;font-size:1.5rem}.hs-me b{display:block}.hs-me span{color:var(--muted);font-size:.85rem;line-height:1.4}
+@media(max-width:760px){.hs-c{grid-template-columns:minmax(0,1fr)}.hs-a{justify-content:flex-start}.hs-top{gap:8px}.hs-top div{padding:12px 11px}.hs-top b{font-size:1.35rem}.hs-top span{font-size:.73rem}}
+</style>
+<script>
+(function(){
+  const MAX = 5, $ = id => document.getElementById(id);
+  const N = v => String(v || '').trim().toLowerCase();
+  const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const rpc = async (fn, body) => {
+    const r = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }, body: JSON.stringify(body) });
+    if(!r.ok) throw new Error('strikes ' + r.status); return r.json();
+  };
+  const key = () => sha('admin|' + ADMIN_PASSCODE);
+  const day = v => { const d = new Date(String(v).length === 10 ? v + 'T12:00:00' : /Z$|[+-]\d\d:?\d\d$/.test(v) ? v : v + 'Z'); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); };
+  const names = l => l.slice(0, 3).map(esc).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : '');
+  let rows = [], openRow = null, run = 0, ready = false;
+  async function load(){ const r = await rpc('strikes_admin', { p_hash: await key() }); if(!Array.isArray(r)) throw new Error('not allowed'); rows = r; ready = true; badge(); return r; }
+  const due = () => rows.filter(r => r.status === 'approved' && r.strikes.length >= MAX);
+  function badge(){ if(window.admSetBadge) admSetBadge('strikesPanel', due().length); }
+
+  function card(r){
+    const n = r.strikes.length, bad = n >= MAX || r.status === 'suspended', off = r.status === 'suspended', u = esc(r.username);
+    return `<div class="hs-c${bad ? ' bad' : ''}" data-u="${u}">
+      <div class="hs-n"><b>${u}</b><small>${esc(r.course || '')}</small><div class="hs-d" role="img" aria-label="${n} of ${MAX} strikes">${Array.from({ length: MAX }, (_, i) => `<i class="${i < n ? 'x' : ''}"></i>`).join('')}<em>${n} strike${n === 1 ? '' : 's'}</em></div></div>
+      <div class="hs-l">${off ? '🚫 This account is suspended<small>The student can\'t sign in. All their work is kept.</small>' : r.late.length ? `${names(r.late)}<small>${r.late.length} not answered · open since ${day(r.since)}${r.worked ? ' · handed in other work today' : ''}</small>` : '✅ Nothing late now<small>Finished the late homework</small>'}</div>
+      <div class="hs-a">${off ? '<button type="button" class="g" data-a="back">Open the account again</button>' : n >= MAX ? '<button type="button" class="r" data-a="suspend">Suspend account</button>' : ''}${n ? `<button type="button" data-a="more" aria-expanded="${openRow === r.username}">${openRow === r.username ? 'Hide' : 'See strikes'}</button>` : ''}</div>
+      ${openRow === r.username && n ? `<div class="hs-x">${r.strikes.map(s => `<div><span><b>${day(s.day)}</b> · ${names(s.titles || [])}</span><button type="button" data-a="one" data-id="${esc(String(s.id))}">Remove</button></div>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  function draw(){
+    const box = $('hsBody'); if(!box) return;
+    const by = (a, b) => b.strikes.length - a.strikes.length || String(a.since || '').localeCompare(String(b.since || ''));
+    const d = due().sort(by), off = rows.filter(r => r.status === 'suspended').sort(by), rest = rows.filter(r => r.status === 'approved' && r.strikes.length < MAX).sort(by);
+    const late = rest.filter(r => r.late.length), ok = rest.filter(r => !r.late.length);
+    const sec = (t, s, l, e) => l.length || e ? `<h3 class="hs-h">${t} <small>${s}</small></h3>${l.length ? l.map(card).join('') : `<div class="hs-e">${e}</div>`}` : '';
+    box.innerHTML = `<div class="hs-top"><div><b style="color:#e5484d">${d.length}</b><span>reached ${MAX} strikes</span></div><div><b style="color:#f5a524">${rows.filter(r => r.status === 'approved' && r.late.length).length}</b><span>late with homework</span></div><div><b>${off.length}</b><span>suspended</span></div></div>`
+      + sec(`⛔ Reached ${MAX} strikes`, 'you decide', d, `No student has ${MAX} strikes.`) + sec('⏰ Late now', 'open for more than 24 hours', late, 'Nobody is late. 🎉') + sec('✅ Caught up', 'have strikes, nothing late now', ok) + sec('🚫 Suspended', 'can\'t sign in', off);
+  }
+  async function render(){
+    const box = $('hsBody'), me = ++run; if(!box) return;
+    if(!rows.length) box.innerHTML = '<div class="hs-e">Loading…</div>';
+    try{ await load(); if(me === run) draw(); }catch(e){ console.warn(e); if(me === run) box.innerHTML = '<div class="hs-e">Could not load the strikes. Check your internet and press Refresh.</div>'; }
+  }
+  async function setStatus(u, s){
+    invalidateDbCache('students');
+    const ok = await setStudentStatus(u, s); invalidateDbCache('students');
+    if(!ok) alert('Could not save this. Check your internet and try again.');
+    return ok;
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('#hsBody [data-a]'); if(!b) return;
+    const u = b.closest('.hs-c').dataset.u, a = b.dataset.a;
+    if(a === 'more'){ openRow = openRow === u ? null : u; return draw(); }
+    if(a === 'suspend' && !confirm(`Suspend ${u}?\n\nThey can't sign in until you open the account again, and the parent's WhatsApp reports stop. All their work is kept.`)) return;
+    if(a === 'back' && !confirm(`Open ${u}'s account again?\n\nTheir strikes start again from 0.`)) return;
+    b.disabled = true;
+    try{
+      if(a === 'suspend') await setStatus(u, 'suspended');
+      if(a === 'back' && await setStatus(u, 'approved')) await rpc('strikes_remove', { p_hash: await key(), p_username: u });
+      if(a === 'one') await rpc('strikes_remove', { p_hash: await key(), p_username: u, p_id: Number(b.dataset.id) });
+    }catch(x){ alert('Could not save this. Check your internet and try again.'); }
+    await render();
+  });
+  document.querySelector('.admin-tab[data-tab="strikesPanel"]').addEventListener('click', render);
+  $('hsRefresh').addEventListener('click', render);
+
+  // Home page of the admin panel: one more "Needs your action" button.
+  const over = window.renderAdminOverviewDashboard || renderAdminOverviewDashboard;
+  renderAdminOverviewDashboard = async function(){
+    const r = await over.apply(this, arguments);
+    if(currentAdminRole === 'admin'){ load().then(todo).catch(e => console.warn(e)); }
+    return r;
+  };
+  function todo(){
+    const g = document.querySelector('#admTodo .adm-todo-g'); if(!g) return;
+    let b = g.querySelector('[data-hs]'); const n = due().length;
+    if(!b){ b = document.createElement('button'); b.type = 'button'; b.dataset.hs = '1'; b.style.setProperty('--c', '#e5484d'); b.onclick = () => admGoTo('strikesPanel'); g.prepend(b); }
+    const cls = 'adm-todo-i' + (n ? '' : ' zero'); if(b.className !== cls) b.className = cls;
+    const h = `<b>${n}</b><span>Reached ${MAX} strikes<em>${n ? 'suspend or keep' : 'nothing to do'}</em></span>`; if(b.dataset.v !== String(n)){ b.dataset.v = n; b.innerHTML = h; }
+  }
+  const ov = $('adminOverviewPanel'); if(ov) new MutationObserver(() => { const g = document.querySelector('#admTodo .adm-todo-g'); if(currentAdminRole === 'admin' && ready && g && !g.querySelector('[data-hs]')) todo(); }).observe(ov, { subtree: true, childList: true });
+
+  // Student: how many strikes they have, and sign out if the account is suspended.
+  let mine = null;
+  function notice(){
+    document.querySelectorAll('.hs-me').forEach(x => x.remove());
+    if(!mine || !currentStudent) return;
+    const left = MAX - mine, bad = left <= 1;
+    const html = `<u>${bad ? '⛔' : '⚠️'}</u><div><b>You have ${mine} of ${MAX} strikes</b><span>${left > 0 ? `Homework left for more than 24 hours gives you a strike. ${left === 1 ? 'One more' : left + ' more'} and your account may be suspended.` : 'Your account may be suspended. Finish your homework today and message Mr. Mohamed.'}</span></div>`;
+    ['tabOverview', 'tabHw'].forEach(t => { const p = $(t); if(!p) return; const d = document.createElement('div'); d.className = 'hs-me' + (bad ? ' bad' : ''); d.innerHTML = html; p.prepend(d); });
+  }
+  async function check(){
+    const me = typeof currentStudent !== 'undefined' && currentStudent; if(!me) return;
+    try{
+      invalidateDbCache('students');
+      const st = await getStudent(me.username);
+      if(st && st.status === 'suspended'){
+        if(window.appForget) appForget();
+        try{ sessionStorage.setItem('mi-suspended', '1'); }catch(e){}
+        location.reload(); return;
+      }
+      mine = await rpc('strikes_mine', { p_username: me.username, p_hash: (st && st.passwordHash) || me.passwordHash || '' }); notice();
+    }catch(e){ console.warn('strikes', e); }
+  }
+  const TEXT = 'Your account is suspended because too much homework was left unanswered. Please message Mr. Mohamed Ibrahim.';
+  try{ if(sessionStorage.getItem('mi-suspended')){ sessionStorage.removeItem('mi-suspended'); setTimeout(() => alert(TEXT), 900); } }catch(e){}
+  window.SUSPENDED_TEXT = TEXT;
+  const applied = window.applySignedInState;
+  window.applySignedInState = function(...a){ const r = applied.apply(this, a); check(); return r; };
+  setInterval(() => { if(document.visibilityState === 'visible') check(); }, 5 * 60e3);
 })();
 </script>
 </body>
