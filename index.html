@@ -36175,5 +36175,70 @@ html.is-app #assistantDashModal .modal-box > .pn-card{padding:14px;margin:0 0 16
   setInterval(() => { if(document.visibilityState === 'visible') check(); }, 5 * 60e3);
 })();
 </script>
+<!-- ============ CHRISTMAS LOOK (turns itself off after 3 January 2027) ============ -->
+<style>
+html.xmas .xm-hat{position:relative;display:inline-flex;flex:0 0 auto}
+html.xmas .xm-hat::before{content:"";position:absolute;z-index:3;left:-22%;top:-40%;width:88%;height:72%;pointer-events:none;transform:rotate(-14deg);background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 76'%3E%3Cpath d='M14 58C20 26 44 6 70 10c12 2 20 12 22 26-8-8-14-10-20-8 4 8 6 18 6 30z' fill='%23d8323c'/%3E%3Cpath d='M70 10c12 2 20 12 22 26-8-8-14-10-20-8z' fill='%23b3232d'/%3E%3Crect x='6' y='54' width='80' height='19' rx='9.5' fill='%23fff'/%3E%3Ccircle cx='91' cy='39' r='9' fill='%23fff'/%3E%3C/svg%3E")}
+.xm-lights{display:none}
+html.xmas .xm-lights{display:block;position:absolute;left:0;right:0;top:100%;height:27px;pointer-events:none;z-index:2;overflow:hidden}
+.xm-lights i{position:absolute;inset:0;background-repeat:repeat-x;background-size:176px 27px}
+.xm-lights .w{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='27'%3E%3Cpath d='M0 0Q22 15 44 0T88 0T132 0T176 0' fill='none'/%3E%3Cpath d='M0 0q22 17 44 0q22 17 44 0q22 17 44 0q22 17 44 0' fill='none' stroke='%233f7a55' stroke-width='2'/%3E%3C/svg%3E")}
+.xm-lights .a{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='27'%3E%3Cg%3E%3Crect x='19.5' y='7' width='5' height='4' rx='1' fill='%234b5563'/%3E%3Cellipse cx='22' cy='16' rx='4.6' ry='6.4' fill='%23ff4d5a'/%3E%3Crect x='107.5' y='7' width='5' height='4' rx='1' fill='%234b5563'/%3E%3Cellipse cx='110' cy='16' rx='4.6' ry='6.4' fill='%2337c978'/%3E%3C/g%3E%3C/svg%3E");animation:xmT 2.4s ease-in-out infinite}
+.xm-lights .b{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='27'%3E%3Cg%3E%3Crect x='63.5' y='7' width='5' height='4' rx='1' fill='%234b5563'/%3E%3Cellipse cx='66' cy='16' rx='4.6' ry='6.4' fill='%23ffc247'/%3E%3Crect x='151.5' y='7' width='5' height='4' rx='1' fill='%234b5563'/%3E%3Cellipse cx='154' cy='16' rx='4.6' ry='6.4' fill='%234fa3ff'/%3E%3C/g%3E%3C/svg%3E");animation:xmT 2.4s ease-in-out -1.2s infinite}
+@keyframes xmT{50%{opacity:.35}}
+.xm-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:45}
+html:has(.modal-overlay.open) .xm-snow{display:none}
+.xm-snow i{position:absolute;top:-14px;border-radius:50%;background:#fff;animation:xmF linear infinite;will-change:transform}
+:root[data-theme="light"] .xm-snow i{background:#9db9e6}
+@keyframes xmF{from{transform:translate3d(0,-2vh,0)}50%{transform:translate3d(var(--x),52vh,0)}to{transform:translate3d(0,106vh,0)}}
+.xm-card{position:relative;display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:14px 18px;border-radius:18px;color:#fff;background:linear-gradient(110deg,#0f5b3c,#14784d 55%,#b3232d);overflow:hidden}
+.xm-card svg{flex:0 0 auto;width:46px;height:54px}.xm-card b{display:block;font-size:1.02rem}.xm-card span{font-size:.86rem;line-height:1.4;color:#eafff3}
+.xm-pub{position:relative;max-width:1160px;margin:118px auto -84px;padding:0 20px;box-sizing:border-box}.xm-pub .xm-card{margin:0}
+html.is-app .xm-pub{display:none}
+@media(prefers-reduced-motion:reduce){.xm-snow{display:none}.xm-lights i{animation:none!important}}
+</style>
+<script>
+(function(){
+  const END = Date.UTC(2027, 0, 3, 22);            // midnight after 3 January, Cairo time
+  const root = document.documentElement;
+  if(Date.now() >= END) return;
+  const made = [];
+  const add = (el, parent, first) => { first ? parent.prepend(el) : parent.appendChild(el); made.push(el); return el; };
+  const mk = (cls, html, tag) => { const e = document.createElement(tag || 'div'); e.className = cls; e.setAttribute('aria-hidden', 'true'); e.innerHTML = html || ''; return e; };
+  const TREE = '<svg viewBox="0 0 46 54" aria-hidden="true"><rect x="20" y="44" width="6" height="9" rx="1.5" fill="#8a5a33"/><path d="M23 6 34 20h-5l9 12h-6l9 13H5l9-13H8l9-12h-5z" fill="#eafff3"/><path d="m23 0 1.9 4 4.4.5-3.3 3 .9 4.3L23 9.700l-3.900 2.100.9-4.300-3.300-3 4.400-.5z" fill="#ffc247"/><circle cx="19" cy="24" r="2" fill="#ff4d5a"/><circle cx="28" cy="29" r="2" fill="#4fa3ff"/><circle cx="16" cy="38" r="2" fill="#ffc247"/><circle cx="29" cy="40" r="2" fill="#ff4d5a"/></svg>';
+  const card = () => { const c = mk('xm-card', TREE + '<div><b>Merry Christmas and a Happy New Year!</b><span>Best wishes from Mr. Mohamed Ibrahim and the team.</span></div>'); c.removeAttribute('aria-hidden'); return c; };
+
+  function dress(){
+    document.querySelectorAll('.site-logo-img, .appbar .ab-pic').forEach(i => {
+      if(i.parentNode.classList.contains('xm-hat')) return;
+      const s = document.createElement('xm-h'); s.className = 'xm-hat'; i.replaceWith(s); s.appendChild(i);
+    });
+    [document.getElementById('siteHeader'), document.querySelector('.appbar')].forEach(h => {
+      if(h && !h.querySelector('.xm-lights')) add(mk('xm-lights', '<i class="w"></i><i class="a"></i><i class="b"></i>'), h);
+    });
+    const pub = document.querySelector('.xm-pub'); if(pub) pub.style.display = (typeof currentStudent !== 'undefined' && currentStudent) ? 'none' : '';
+    const home = document.getElementById('tabOverview');
+    if(home && !home.querySelector('.xm-card')) add(card(), home, true);
+  }
+  function start(){
+    root.classList.add('xmas');
+    const n = innerWidth < 700 ? 16 : 30, snow = mk('xm-snow');
+    for(let i = 0; i < n; i++){
+      const f = document.createElement('i'), s = 3 + (i * 7 % 5), t = 11 + (i * 5 % 11);
+      f.style.cssText = `left:${(i * 61.8) % 100}%;width:${s}px;height:${s}px;opacity:${.3 + (i % 4) * .13};--x:${(i % 2 ? 1 : -1) * (14 + i % 5 * 8)}px;animation-duration:${t}s;animation-delay:-${(i * 3.7) % t}s`;
+      snow.appendChild(f);
+    }
+    add(snow, document.body);
+    const h = document.getElementById('siteHeader');
+    if(h){ const p = mk('xm-pub'); p.removeAttribute('aria-hidden'); p.appendChild(card()); h.after(p); made.push(p); }
+    dress();
+    const again = setInterval(() => {
+      if(Date.now() < END) return dress();
+      clearInterval(again); root.classList.remove('xmas'); made.forEach(e => e.remove());
+    }, 4000);
+  }
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+})();
+</script>
 </body>
 </html>
