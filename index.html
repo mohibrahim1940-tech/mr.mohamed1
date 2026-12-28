@@ -61,7 +61,9 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
 <!-- Supabase (free tier) powers real, permanent storage for registrations, exams, leads, and the
      leaderboard. See the SUPABASE SETUP comment inside the main script near the bottom of this
      file for step-by-step instructions. -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<!-- Served from our own site first; the outside copy is only a backup. -->
+<script src="/supabase-2.118.0.js"></script>
+<script>window.supabase || document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"><\/script>');</script>
 <style>
   /* Every colour on the site resolves through these tokens, so the light
      theme below is a straight swap of the same names -- nothing downstream
@@ -21480,7 +21482,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
 
     if(!result.ok){
       if(result.reason === 'taken') errEl.textContent = 'That username is already taken — pick another.';
-      else if(result.reason === 'nostorage') errEl.textContent = "Sign-up isn't connected yet — the site owner needs to add a Supabase config.";
+      else if(result.reason === 'nostorage') errEl.textContent = "The page didn't load fully because of a weak connection. Please check your internet, then close this page and open it again.";
       else errEl.textContent = 'Something went wrong — please try again.';
       errEl.classList.add('show');
       return;
@@ -21503,7 +21505,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     if(!result.ok){
       if(result.reason === 'pending') errEl.textContent = "Your account is still waiting for approval — check back soon.";
       else if(result.reason === 'declined') errEl.textContent = 'This account was declined. Contact Mr. Mohamed Ibrahim.';
-      else if(result.reason === 'nostorage') errEl.textContent = "Sign-in isn't connected yet — the site owner needs to add a Supabase config.";
+      else if(result.reason === 'nostorage') errEl.textContent = "The page didn't load fully because of a weak connection. Please check your internet, then close this page and open it again.";
       else errEl.textContent = 'Incorrect username or password.';
       errEl.classList.add('show');
       return;
@@ -22059,7 +22061,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       } else if(result.reason === 'declined'){
         errEl.textContent = "Your registration was declined. Message us on WhatsApp if you think this is a mistake.";
       } else if(result.reason === 'nostorage'){
-        errEl.textContent = "Sign-in isn't connected yet — the site owner needs to add a Supabase config to this page.";
+        errEl.textContent = "The page didn't load fully because of a weak connection. Please check your internet, then close this page and open it again.";
       } else if(result.reason === 'notfound' || result.reason === 'wrongpass'){
         errEl.textContent = 'Incorrect username or password.';
       } else {
@@ -22235,7 +22237,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       if(result.reason === 'taken'){
         errEl.textContent = 'That username is already taken.';
       } else if(result.reason === 'nostorage'){
-        errEl.textContent = "Registration isn't connected yet — the site owner needs to add a Supabase config to this page.";
+        errEl.textContent = "The page didn't load fully because of a weak connection. Please check your internet, then close this page and open it again.";
       } else {
         errEl.textContent = 'Something went wrong — please try again.';
       }
@@ -32993,7 +32995,7 @@ function scWire(){
       btn.dataset.hw = continueAction === null ? '' : (inProg ? inProg.h.id : (open[0] ? open[0].id : ''));
       saveCache();
     }
-    document.getElementById('ovToday').addEventListener('click', e => {
+    wrap.addEventListener('click', e => {
       const el = e.target.closest('.ov-card'); if(!el) return;
       const g = el.dataset.go;
       if(g === 'chart'){ const w = document.getElementById('myProgressChartWrap'); if(w) w.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -33020,11 +33022,14 @@ function scWire(){
         if(!o || Date.now() - o.ts > 7 * 864e5) return;
         CACHE_IDS.forEach(id => { const el = document.getElementById(id); if(el && o[id] != null) el.innerHTML = o[id]; });
         const b = document.getElementById('ovContinue');
+        if(b) b.disabled = false;
         if(b && b.dataset.hw) continueAction = ()=> openHw(b.dataset.hw);
         else if(b && !b.hidden) continueAction = ()=> goTab('tabWeakPoints');
       }catch(e){}
     }
-    document.getElementById('ovContinue').addEventListener('click', ()=>{ if(continueAction) continueAction(); });
+    // Listen on the wrapper: the saved Overview replaces the button itself,
+    // so a listener on the button would be lost on the next visit.
+    wrap.addEventListener('click', e => { if(e.target.closest('#ovContinue') && continueAction) continueAction(); });
 
     const orig = renderOverview;
     renderOverview = async function(){
