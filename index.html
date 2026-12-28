@@ -6720,6 +6720,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="admin-tab" data-tab="studentsPanel" data-roles="admin,assistant,act-admin">Students</button>
       <button class="admin-tab" data-tab="homeworkPanel" data-roles="admin,assistant,act-admin">Homework</button>
       <button class="admin-tab" data-tab="strikesPanel" data-roles="admin">⚠️ Strikes</button>
+      <button class="admin-tab" data-tab="mocksPanel" data-roles="admin">🎯 Mock results</button>
       <button class="admin-tab" data-tab="ideasPanel" data-roles="admin,assistant,act-admin">💡 Ideas</button>
       <button class="admin-tab" data-tab="showcasePanel" data-roles="admin">🎬 Results videos</button>
       <button class="admin-tab" data-tab="skillsPanel" data-roles="admin,act-admin">Skills</button>
@@ -6861,6 +6862,12 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           <button class="btn btn-ghost" id="cancelExamBtn">Cancel</button>
         </div>
       </div>
+    </div>
+
+    <div class="admin-panel" id="mocksPanel">
+      <div class="admin-note">Choose a mock to see each student's mark and expected score, the questions they got wrong and the lessons behind them. Only the first try counts, so retakes don't change the marks.</div>
+      <div class="mk-bar"><label>Choose the mock<select id="mkPick"></select></label><button type="button" class="btn btn-ghost" id="mkRefresh">Refresh</button></div>
+      <div id="mkBody"></div>
     </div>
 
     <div class="admin-panel" id="strikesPanel">
@@ -34556,7 +34563,7 @@ function scWire(){
     if(!dash || !tabsBox) return;
     const GROUPS = [
       ['Home', ['adminOverviewPanel']],
-      ['Students', ['studentsPanel','homeworkPanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
+      ['Students', ['studentsPanel','homeworkPanel','mocksPanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
       ['Teaching', ['examsPanel','skillsPanel','plansPanel','sessionsPanel','spdfPanel','booksPanel','coursesPanel','questionAnalyticsPanel']],
       ['Parents & messages', ['waInboxPanel','aiReportsPanel','announcementsPanel','zoomChatPanel']],
       ['Money', ['paymentsPanel','financialPanel']],
@@ -35802,7 +35809,7 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
   });
   const BLUE = '#4c6fff', TEAL = '#0e9f9a', ORANGE = '#f0762b', GREEN = '#12a150', PURPLE = '#a24cf0', PINK = '#d6409f', RED = '#e5484d', GREY = '#5b6b8c';
   const GC = { Home: BLUE, Students: BLUE, Teaching: TEAL, 'Parents & messages': ORANGE, Money: GREEN, Team: PURPLE, Website: PINK, More: GREY };
-  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
+  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', mocksPanel:'exam', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
     examsPanel:'exam', skillsPanel:'skill', plansPanel:'plan', sessionsPanel:'plan', spdfPanel:'pdf', booksPanel:'book', coursesPanel:'cap', questionAnalyticsPanel:'graph', waInboxPanel:'inbox', aiReportsPanel:'spark', announcementsPanel:'horn', zoomChatPanel:'zoom',
     paymentsPanel:'pay', financialPanel:'coins', assistantAcctsPanel:'users', assistantActivityPanel:'bars', qualityPanel:'medal', showcasePanel:'rec', ideasPanel:'bulb' };
   const shown = b => b && b.style.display !== 'none' && !b.hidden;
@@ -36306,6 +36313,105 @@ html.is-app .xm-pub{display:none}
     }, 4000);
   }
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+})();
+</script>
+<!-- ============ MOCK RESULTS (main admin) ============ -->
+<style>
+.mk-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:0 0 14px}.mk-bar label{flex:1 1 280px;min-width:0;font-size:.8rem;color:var(--muted)}
+.mk-bar select{display:block;width:100%;box-sizing:border-box;margin-top:6px;font:600 1rem inherit;font-family:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+.mk-ch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.mk-ch button{font:inherit;font-size:.86rem;font-weight:600;border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:12px;padding:9px 14px;cursor:pointer}.mk-ch button.on{background:var(--signal);border-color:var(--signal);color:#fff}
+.mk-t{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}.mk-t div{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;min-width:0}.mk-t b{display:block;font-size:1.55rem;line-height:1.15}.mk-t span{color:var(--muted);font-size:.8rem;overflow-wrap:anywhere}
+.mk-r{background:var(--panel);border:1px solid var(--line);border-radius:18px;margin:0 0 10px;overflow:hidden}
+.mk-h{width:100%;box-sizing:border-box;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;background:none;border:0;color:var(--text);font:inherit;padding:13px 16px;cursor:pointer}
+.mk-h>u{text-decoration:none;width:44px;height:44px;border-radius:13px;background:var(--panel-2);display:grid;place-items:center;font-weight:700;font-size:.92rem}
+.mk-h b{display:block;overflow-wrap:anywhere}.mk-h small{color:var(--muted);font-size:.8rem;display:block}.mk-h em{font-style:normal;font-weight:800;font-size:1.15rem;text-align:right}.mk-h em small{font-weight:500}
+.mk-t .mk-x,.mk-h .mk-x{display:block;color:var(--text);font-weight:700;font-size:.84rem;margin-top:4px}
+.mk-p{height:7px;border-radius:7px;background:var(--panel-2);margin-top:8px;overflow:hidden}.mk-p i{display:block;height:100%;border-radius:7px}
+.mk-b{border-top:1px solid var(--line);padding:14px 16px;font-size:.9rem}
+.mk-w{display:grid;gap:8px}.mk-w div{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:8px}.mk-w div:last-child{border:0;padding:0}.mk-w strong{color:#e5484d}.mk-w small{color:var(--muted);display:block}
+.mk-q img{display:block;max-width:100%;max-height:340px;border-radius:12px;background:#fff;margin:0 0 12px}.mk-q p{margin:0 0 10px;overflow-wrap:anywhere}
+.mk-o{display:grid;gap:7px;margin:0 0 12px}.mk-o div{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:9px 12px;position:relative;overflow:hidden}.mk-o div>i{position:absolute;inset:0 auto 0 0;background:rgba(229,72,77,.13)}.mk-o .ok{border-color:#2fa46c}.mk-o .ok>i{background:rgba(47,164,108,.18)}.mk-o div>*:not(i){position:relative}.mk-o img{max-height:70px;margin:0}.mk-o span{color:var(--muted);font-size:.82rem}
+.mk-n{display:flex;flex-wrap:wrap;gap:7px}.mk-n span{background:var(--panel-2);border-radius:10px;padding:5px 10px;font-size:.84rem}
+.mk-s{font-size:.82rem;color:var(--muted);margin:0 0 7px}.mk-e{color:var(--muted);border:1px dashed var(--line);border-radius:16px;padding:18px;text-align:center}
+@media(max-width:700px){.mk-t{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.mk-h{gap:11px;padding:12px 13px}}
+</style>
+<script>
+(function(){
+  const $ = id => document.getElementById(id), L = 'ABCDEFGH';
+  const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const rpc = async (fn, body) => {
+    const r = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }, body: JSON.stringify({ p_hash: await sha('admin|' + ADMIN_PASSCODE), ...body }) });
+    if(!r.ok) throw new Error(fn + ' ' + r.status); const j = await r.json(); if(j === null) throw new Error('not allowed'); return j;
+  };
+  const tone = p => p >= 80 ? '#2fa46c' : p >= 60 ? '#f5a524' : '#e5484d';
+  const bar = (p, c) => `<div class="mk-p"><i style="width:${Math.max(2, p)}%;background:${c}"></i></div>`;
+  const pic = u => { const v = String(u || ''); return /^(https:|data:image\/)/.test(v) ? esc(v) : ''; };
+  const est = p => isEstCourse((list.find(x => x.id === id) || {}).title) ? pctToEstScore(Number(p)) : null;
+  const estT = p => est(p) == null ? '' : `<span class="mk-x">Expected ${est(p)} / 800</span>`;
+  let list = [], id = '', data = null, view = 'marks', course = '', open = null, run = 0;
+
+  function calc(){
+    const all = data.students.filter(s => !course || s.course === course), did = all.filter(s => s.pct != null).sort((a, b) => b.pct - a.pct || a.username.localeCompare(b.username));
+    const n = (data.questions || []).length, fit = did.filter(s => (s.answers || []).length === n && n);
+    const qs = (data.questions || []).map((q, i) => { const wrong = fit.filter(s => !s.answers[i][0]); return { q, i, wrong, n: fit.length, pct: fit.length ? Math.round(wrong.length / fit.length * 100) : 0 }; });
+    const by = {};
+    qs.forEach(x => { const k = x.q.lesson || 'No lesson'; const l = by[k] = by[k] || { name: k, qs: [], w: 0, n: 0, who: {} }; l.qs.push(x.i); l.w += x.wrong.length; l.n += x.n; x.wrong.forEach(s => l.who[s.username] = (l.who[s.username] || 0) + 1); });
+    const lessons = Object.values(by).filter(l => l.w).map(l => ({ ...l, pct: Math.round(l.w / l.n * 100) })).sort((a, b) => b.pct - a.pct || b.w - a.w);
+    return { all, did, n, fit, qs, lessons };
+  }
+  const ans = (q, c) => c == null ? 'no answer' : `${L[c] || '?'}${q.options && q.options[c] ? ' · ' + esc(q.options[c]) : ''}`;
+  const row = (k, box, title, sub, right, extra, body) => `<div class="mk-r"><button type="button" class="mk-h" data-k="${esc(k)}" aria-expanded="${open === k}"><u>${box}</u><span><b>${title}</b><small>${sub}</small>${extra}</span><em>${right}</em></button>${open === k ? `<div class="mk-b">${body()}</div>` : ''}</div>`;
+
+  function draw(){
+    const box = $('mkBody'); if(!box || !data) return;
+    const c = calc(), courses = [...new Set(data.students.filter(s => s.pct != null).map(s => s.course))].filter(Boolean).sort();
+    const avg = c.did.length ? Math.round(c.did.reduce((a, s) => a + Number(s.pct), 0) / c.did.length) : 0;
+    const not = c.all.filter(s => s.pct == null && courses.includes(s.course)).sort((a, b) => a.username.localeCompare(b.username));
+    let h = courses.length > 1 ? `<div class="mk-ch"><button type="button" data-c="" class="${course ? '' : 'on'}">All courses</button>${courses.map(x => `<button type="button" data-c="${esc(x)}" class="${course === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>` : '';
+    if(!c.did.length){ box.innerHTML = h + '<div class="mk-e">No student has finished this mock yet.</div>'; return; }
+    h += `<div class="mk-t"><div><b>${c.did.length}</b><span>students did it</span></div><div><b style="color:${tone(avg)}">${avg}%</b><span>average mark</span>${estT(avg)}</div><div><b>${c.did[0].pct}%</b><span>highest · ${esc(c.did[0].username)}</span>${estT(c.did[0].pct)}</div><div><b>${c.did[c.did.length - 1].pct}%</b><span>lowest · ${esc(c.did[c.did.length - 1].username)}</span>${estT(c.did[c.did.length - 1].pct)}</div></div>`;
+    h += `<div class="mk-ch" role="tablist">${[['marks', 'Marks'], ['questions', 'Wrong questions'], ['lessons', 'Wrong lessons'], ['not', `Not done (${not.length})`]].map(v => `<button type="button" data-v="${v[0]}" class="${view === v[0] ? 'on' : ''}">${v[1]}</button>`).join('')}</div>`;
+    if(view === 'marks') h += c.did.map((s, i) => {
+      const a = s.answers || [], ok = a.filter(x => x[0]).length, bad = a.length === c.n ? a.map((x, j) => ({ x, j })).filter(z => !z.x[0]) : [];
+      return row('s:' + s.username, i + 1, esc(s.username), esc(s.course || '') + (s.as === 'h' ? ' · done as homework' : ''), `${s.pct}%<small>${a.length ? `${ok} of ${a.length}` : ''}</small>`, estT(s.pct) + bar(s.pct, tone(s.pct)), () => bad.length ? `<p class="mk-s">Got ${bad.length} wrong</p><div class="mk-w">${bad.map(z => { const q = data.questions[z.j]; return `<div><strong>Q${z.j + 1}</strong><span>${esc(q.lesson || 'No lesson')}<small>Chose ${ans(q, z.x[1])} — correct: ${ans(q, q.correct)}</small></span></div>`; }).join('')}</div>` : a.length === c.n ? 'All correct. 🎉' : 'The questions of this mock changed after this student did it, so only the mark is shown.');
+    }).join('');
+    if(view === 'questions'){
+      const l = c.qs.filter(x => x.wrong.length).sort((a, b) => b.wrong.length - a.wrong.length || a.i - b.i);
+      h += l.length ? l.map(x => row('q:' + x.i, 'Q' + (x.i + 1), esc(x.q.lesson || 'No lesson'), `${x.wrong.length} of ${x.n} students got it wrong`, x.pct + '%<small>wrong</small>', bar(x.pct, x.pct >= 50 ? '#e5484d' : '#f5a524'), () => {
+        const q = x.q, cnt = {}; c.fit.forEach(s => { const k = s.answers[x.i][1]; cnt[k == null ? 'x' : k] = (cnt[k == null ? 'x' : k] || 0) + 1; });
+        const O = Math.max((q.options || []).length, (q.optionImages || []).length);
+        return `<div class="mk-q">${pic(q.image) ? `<img src="${pic(q.image)}" alt="Question ${x.i + 1}" loading="lazy">` : ''}${q.text && q.text !== '(question with image)' ? `<p>${esc(q.text)}</p>` : ''}
+          <div class="mk-o">${Array.from({ length: O }, (_, j) => `<div class="${j === q.correct ? 'ok' : ''}"><i style="width:${(cnt[j] || 0) / x.n * 100}%"></i><b>${L[j]}</b><b>${pic((q.optionImages || [])[j]) ? `<img src="${pic(q.optionImages[j])}" alt="">` : esc((q.options || [])[j] || '')}${j === q.correct ? ' ✅' : ''}</b><span>${cnt[j] || 0} chose it</span></div>`).join('')}</div>
+          <p class="mk-s">Got it wrong${cnt.x ? ` (${cnt.x} left it empty)` : ''}</p><div class="mk-n">${x.wrong.map(s => `<span>${esc(s.username)}</span>`).join('')}</div></div>`;
+      })).join('') : '<div class="mk-e">Nobody got a question wrong. 🎉</div>';
+    }
+    if(view === 'lessons') h += c.lessons.length ? c.lessons.map((l, i) => row('l:' + l.name, i + 1, esc(l.name), `${l.w} wrong answers · question${l.qs.length > 1 ? 's' : ''} ${l.qs.map(q => q + 1).join(', ')}`, l.pct + '%<small>wrong</small>', bar(l.pct, l.pct >= 50 ? '#e5484d' : '#f5a524'), () => { const w = Object.entries(l.who).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); return `<p class="mk-s">${w.length} student${w.length > 1 ? 's' : ''} need this lesson</p><div class="mk-n">${w.map(z => `<span>${esc(z[0])}${l.qs.length > 1 ? ` · ${z[1]} of ${l.qs.length}` : ''}</span>`).join('')}</div>`; })).join('') : '<div class="mk-e">Nobody got a lesson wrong. 🎉</div>';
+    if(view === 'not') h += not.length ? `<div class="mk-r"><div class="mk-b" style="border:0"><div class="mk-n">${not.map(s => `<span>${esc(s.username)}</span>`).join('')}</div></div></div>` : '<div class="mk-e">Everyone did it. 🎉</div>';
+    box.innerHTML = h;
+  }
+  async function show(){
+    const me = ++run, box = $('mkBody'); if(!id) return;
+    box.innerHTML = '<div class="mk-e">Loading…</div>';
+    try{ const d = await rpc('mock_results', { p_exam: id }); if(me !== run) return; data = d; if(course && !d.students.some(s => s.course === course && s.pct != null)) course = ''; draw(); }
+    catch(e){ console.warn(e); if(me === run) box.innerHTML = '<div class="mk-e">Could not load the results. Check your internet and press Refresh.</div>'; }
+  }
+  async function render(){
+    const sel = $('mkPick'); if(!list.length) $('mkBody').innerHTML = '<div class="mk-e">Loading…</div>';
+    try{ list = await rpc('mock_list', {}); }catch(e){ console.warn(e); $('mkBody').innerHTML = '<div class="mk-e">Could not load the mocks. Check your internet and press Refresh.</div>'; return; }
+    const isM = x => /mock/i.test(x.title || ''), by = (a, b) => String(b.last || '').localeCompare(String(a.last || '')) || String(a.title).localeCompare(String(b.title));
+    const g = (t, l) => l.length ? `<optgroup label="${t}">${l.sort(by).map(x => `<option value="${esc(x.id)}">${esc(x.title)} (${x.done} done)</option>`).join('')}</optgroup>` : '';
+    const M = list.filter(isM), P = list.filter(x => !isM(x)); sel.innerHTML = g('Mocks', M) + g('Past exams', P);
+    if(!id || !list.some(x => x.id === id)) id = (M.concat(P).find(x => x.done) || list[0] || {}).id || '';
+    sel.value = id; if(id) show(); else $('mkBody').innerHTML = '<div class="mk-e">You have no mocks yet.</div>';
+  }
+  $('mkPick').addEventListener('change', e => { id = e.target.value; open = null; view = 'marks'; show(); });
+  $('mkRefresh').addEventListener('click', render);
+  $('mkBody').addEventListener('click', e => {
+    const b = e.target.closest('button'); if(!b) return;
+    if(b.dataset.c !== undefined){ course = b.dataset.c; open = null; } else if(b.dataset.v){ view = b.dataset.v; open = null; } else if(b.dataset.k !== undefined) open = open === b.dataset.k ? null : b.dataset.k; else return;
+    draw();
+  });
+  document.querySelector('.admin-tab[data-tab="mocksPanel"]').addEventListener('click', render);
 })();
 </script>
 </body>
