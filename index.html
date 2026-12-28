@@ -6865,7 +6865,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
 
     <div class="admin-panel" id="strikesPanel">
       <div class="admin-note">A strike is added at 10 PM when homework has been open for more than 24 hours and the student handed in nothing that day. One strike a day at most. Retakes and rest days don't count.</div>
-      <div class="admin-actions"><button type="button" class="btn btn-ghost" id="hsRefresh">Refresh</button></div>
+      <div class="admin-actions"><button type="button" class="btn btn-primary" id="hsGroup">📋 Message for the class group</button><button type="button" class="btn btn-ghost" id="hsRefresh">Refresh</button></div>
       <div id="hsBody"></div>
     </div>
 
@@ -36054,6 +36054,13 @@ html.is-app #assistantDashModal .modal-box > .pn-card{padding:14px;margin:0 0 16
 .hs-d em{font-style:normal;font-size:.76rem;font-weight:700;margin-left:4px;color:var(--muted)}
 .hs-l{font-size:.86rem;min-width:0;overflow-wrap:anywhere}.hs-l small{display:block;color:var(--muted);font-size:.76rem;margin-top:3px}
 .hs-a{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.hs-ov{position:fixed;inset:0;z-index:900;background:rgba(5,8,18,.72);display:grid;place-items:center;padding:20px;overflow:auto}
+.hs-m{width:min(560px,100%);box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:18px}.hs-m small{color:var(--muted);font-size:.8rem}
+.hs-mh{display:flex;align-items:center;gap:12px;margin:0 0 12px}.hs-mh b{flex:1;min-width:0;font-size:1.1rem;overflow-wrap:anywhere}.hs-mh button{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);cursor:pointer}
+.hs-ch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.hs-ch button{font:inherit;font-size:.84rem;font-weight:600;border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:11px;padding:8px 13px;cursor:pointer}.hs-ch button.on{background:var(--signal);border-color:var(--signal);color:#fff}
+.hs-m textarea{width:100%;box-sizing:border-box;height:min(46vh,380px);resize:vertical;border-radius:14px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);padding:14px;font:500 .95rem/1.7 inherit;font-family:inherit}
+.hs-mb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.hs-mb .btn{justify-content:center;text-align:center}
+@media(max-width:620px){.hs-ov{padding:0;place-items:end stretch;grid-template-columns:minmax(0,1fr)}.hs-mb .btn{padding-left:8px;padding-right:8px;min-width:0}.hs-m{border-radius:22px 22px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom))}}
 .hs-a button,.hs-a a{font:inherit;font-size:.82rem;font-weight:700;border-radius:11px;padding:9px 14px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);cursor:pointer;text-decoration:none}
 .hs-a .r{background:#d93a40;border-color:#d93a40;color:#fff}.hs-a .g{background:var(--signal);border-color:var(--signal);color:#fff}
 .hs-x{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px;font-size:.84rem}
@@ -36088,7 +36095,7 @@ html.is-app #assistantDashModal .modal-box > .pn-card{padding:14px;margin:0 0 16
     return `<div class="hs-c${bad ? ' bad' : ''}" data-u="${u}">
       <div class="hs-n"><b>${u}</b><small>${esc(r.course || '')}</small><div class="hs-d" role="img" aria-label="${n} of ${MAX} strikes">${Array.from({ length: MAX }, (_, i) => `<i class="${i < n ? 'x' : ''}"></i>`).join('')}<em>${n} strike${n === 1 ? '' : 's'}</em></div></div>
       <div class="hs-l">${off ? '🚫 This account is suspended<small>The student can\'t sign in. All their work is kept.</small>' : r.late.length ? `${names(r.late)}<small>${r.late.length} not answered · open since ${day(r.since)}${r.worked ? ' · handed in other work today' : ''}</small>` : '✅ Nothing late now<small>Finished the late homework</small>'}</div>
-      <div class="hs-a">${off ? '<button type="button" class="g" data-a="back">Open the account again</button>' : n >= MAX ? '<button type="button" class="r" data-a="suspend">Suspend account</button>' : ''}${n ? `<button type="button" data-a="more" aria-expanded="${openRow === r.username}">${openRow === r.username ? 'Hide' : 'See strikes'}</button>` : ''}</div>
+      <div class="hs-a">${off ? '<button type="button" class="g" data-a="back">Open the account again</button>' : n >= MAX ? '<button type="button" class="r" data-a="suspend">Suspend account</button>' : ''}${off ? '' : '<button type="button" data-a="msg">📋 Message</button>'}${n ? `<button type="button" data-a="more" aria-expanded="${openRow === r.username}">${openRow === r.username ? 'Hide' : 'See strikes'}</button>` : ''}</div>
       ${openRow === r.username && n ? `<div class="hs-x">${r.strikes.map(s => `<div><span><b>${day(s.day)}</b> · ${names(s.titles || [])}</span><button type="button" data-a="one" data-id="${esc(String(s.id))}">Remove</button></div>`).join('')}</div>` : ''}
     </div>`;
   }
@@ -36115,6 +36122,7 @@ html.is-app #assistantDashModal .modal-box > .pn-card{padding:14px;margin:0 0 16
   document.addEventListener('click', async e => {
     const b = e.target.closest('#hsBody [data-a]'); if(!b) return;
     const u = b.closest('.hs-c').dataset.u, a = b.dataset.a;
+    if(a === 'msg') return message(u);
     if(a === 'more'){ openRow = openRow === u ? null : u; return draw(); }
     if(a === 'suspend' && !confirm(`Suspend ${u}?\n\nThey can't sign in until you open the account again, and the parent's WhatsApp reports stop. All their work is kept.`)) return;
     if(a === 'back' && !confirm(`Open ${u}'s account again?\n\nTheir strikes start again from 0.`)) return;
@@ -36128,6 +36136,66 @@ html.is-app #assistantDashModal .modal-box > .pn-card{padding:14px;margin:0 0 16
   });
   document.querySelector('.admin-tab[data-tab="strikesPanel"]').addEventListener('click', render);
   $('hsRefresh').addEventListener('click', render);
+  $('hsGroup').addEventListener('click', () => message(null));
+
+  // Ready WhatsApp message: one student (for the group in the student's name) or the whole class.
+  const SITE = 'https://mrmohamedibrahim.com';
+  function studentText(r, ar){
+    const n = r.strikes.length, L = r.late.map(t => '- ' + t);
+    if(ar) return [`السلام عليكم`, `متابعة واجبات: ${r.username}`, '', `عدد السترايكات: ${n} من ${MAX}`,
+      ...(L.length ? ['', 'الواجب اللي عدى عليه 24 ساعة ولسه متحلش:', ...L, '',
+        n >= MAX ? `كده وصلنا لـ ${MAX} سترايكات، والأكونت ممكن يتقفل. محتاجين نتكلم النهارده ونحل المشكلة دي.`
+        : n === MAX - 1 ? 'فاضل سترايك واحد بس والأكونت ممكن يتقفل. الواجب لازم يتحل النهارده قبل 10 بالليل.'
+        : 'محتاجين الواجب يتحل النهارده قبل 10 بالليل، علشان ميتحسبش سترايك' + (n ? ' جديد.' : '.'), 'أي مسألة تقف ابعتوها هنا والمساعد هيشرحها.', '', SITE]
+      : ['', n >= MAX ? `المتأخر كله اتحل، بس وصلنا لـ ${MAX} سترايكات. محتاجين نتكلم النهارده.` : 'المتأخر كله اتحل، برافو. نكمل كده كل يوم.'])].join('\n');
+    return [`Homework follow-up: ${r.username}`, '', `Strikes: ${n} of ${MAX}`,
+      ...(L.length ? ['', 'Homework open for more than 24 hours:', ...L, '',
+        n >= MAX ? `That is ${MAX} strikes, so the account may be suspended. We need to talk today.`
+        : n === MAX - 1 ? 'One more strike and the account may be suspended. Please finish the homework before 10 PM today.'
+        : 'Please finish the homework before 10 PM today to avoid another strike.', 'If a question is hard, send it here and the assistant will explain it.', '', SITE]
+      : ['', n >= MAX ? `The late homework is finished, but there are ${MAX} strikes. We need to talk today.` : 'All late homework is finished. Well done, keep going every day.'])].join('\n');
+  }
+  function classText(list, ar){
+    const by = {}; list.forEach(r => (by[r.strikes.length] = by[r.strikes.length] || []).push(r.username));
+    const g = Object.keys(by).map(Number).sort((a, b) => b - a), sort = l => l.sort((a, b) => a.localeCompare(b)).map(u => '- ' + u);
+    if(!list.length) return ar ? 'مفيش أي سترايكات دلوقتي، برافو عليكم كلكم. كملوا كده.' : 'No strikes right now. Well done, everyone. Keep going.';
+    const name = n => ar ? (n === 1 ? 'سترايك واحد' : n === 2 ? '2 سترايك' : n + ' سترايكات') : n + (n === 1 ? ' strike' : ' strikes');
+    return (ar ? ['السلام عليكم يا شباب', 'دي السترايكات لحد دلوقتي:'] : ['Hi everyone,', 'These are the strikes so far:'])
+      .concat(g.flatMap(n => ['', `*${name(n)}${n >= MAX ? (ar ? ' (الأكونت ممكن يتقفل)' : ' (the account may be suspended)') : ''}*`, ...sort(by[n])]),
+        ar ? ['', 'السترايك بيتحسب لو الواجب عدى عليه 24 ساعة ومتحلش. اللي عنده واجب متأخر يخلصه النهارده قبل 10 بالليل.', 'واللي واقف في مسألة يبعتها للمساعد.', '', SITE]
+           : ['', 'You get a strike when homework stays open for more than 24 hours. If you have late homework, finish it before 10 PM today.', 'If you are stuck on a question, send it to your assistant.', '', SITE]).join('\n');
+  }
+  function message(user){
+    const one = user && rows.find(r => r.username === user), all = rows.filter(r => r.status === 'approved' && r.strikes.length);
+    const courses = [...new Set(all.map(r => r.course || ''))].filter(Boolean).sort();
+    let ar = true, course = courses.length === 1 ? courses[0] : '';
+    try{ ar = localStorage.getItem('mi-strike-lang') !== 'en'; }catch(e){}
+    const o = document.createElement('div'); o.className = 'hs-ov'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'WhatsApp message');
+    o.innerHTML = `<div class="hs-m"><div class="hs-mh"><b>${one ? 'Message for ' + esc(one.username) + '’s group' : 'Message for the class group'}</b><button type="button" data-m="x" aria-label="Close">✕</button></div>
+      <div class="hs-ch" data-k="lang"><button type="button" data-l="ar">عربي</button><button type="button" data-l="en">English</button></div>
+      ${!one && courses.length > 1 ? `<div class="hs-ch" data-k="course"><button type="button" data-c="">All courses</button>${courses.map(c => `<button type="button" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+      <textarea aria-label="Message text"></textarea><small>You can change the words before you copy.</small>
+      <div class="hs-mb"><button type="button" class="btn btn-primary" data-m="copy">Copy message</button><a class="btn btn-ghost" target="_blank" rel="noopener" data-m="wa">Open in WhatsApp</a></div></div>`;
+    const t = o.querySelector('textarea'), cp = o.querySelector('[data-m="copy"]');
+    const fill = () => {
+      t.value = one ? studentText(one, ar) : classText(all.filter(r => !course || r.course === course), ar); t.dir = ar ? 'rtl' : 'ltr'; cp.textContent = 'Copy message';
+      o.querySelectorAll('[data-l]').forEach(b => b.classList.toggle('on', (b.dataset.l === 'ar') === ar)); o.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === course));
+    };
+    o.addEventListener('click', async e => {
+      const b = e.target.closest('button,a');
+      if(e.target === o || (b && b.dataset.m === 'x')) return o.remove();
+      if(!b) return;
+      if(b.dataset.l){ ar = b.dataset.l === 'ar'; try{ localStorage.setItem('mi-strike-lang', b.dataset.l); }catch(x){} return fill(); }
+      if(b.dataset.c !== undefined){ course = b.dataset.c; return fill(); }
+      if(b.dataset.m === 'wa'){ b.href = 'https://wa.me/?text=' + encodeURIComponent(t.value); return; }
+      if(b.dataset.m === 'copy'){
+        let ok = false; try{ await navigator.clipboard.writeText(t.value); ok = true; }catch(x){ t.focus(); t.select(); try{ ok = document.execCommand('copy'); }catch(y){} }
+        cp.textContent = ok ? 'Copied ✅' : 'Press and hold the text to copy';
+      }
+    });
+    t.addEventListener('input', () => { cp.textContent = 'Copy message'; });
+    fill(); document.body.appendChild(o);
+  }
 
   // Home page of the admin panel: one more "Needs your action" button.
   const over = window.renderAdminOverviewDashboard || renderAdminOverviewDashboard;
