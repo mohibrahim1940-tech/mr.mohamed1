@@ -36653,5 +36653,48 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
   requestAnimationFrame(loop);
 })();
 </script>
+<!-- ============ EXAMS INSIDE HOMEWORK USE THE EXAM'S OWN TIMER ============ -->
+<script>
+(function(){
+  const KEY = 'mi-exam-limits', norm = t => String(t || '').trim().toLowerCase();
+  let map = null; try{ map = JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){}
+  async function load(){
+    try{
+      const m = { id: {}, t: {} };
+      (await fetchExamsIndex()).forEach(x => { const n = parseInt(x.timeLimit, 10); if(n > 0){ m.id[x.id] = n; m.t[norm(x.title)] = n; } });
+      if(Object.keys(m.id).length){ map = m; try{ localStorage.setItem(KEY, JSON.stringify(m)); }catch(e){} }
+    }catch(e){ console.warn('exam times', e); }
+  }
+  // The exam's minutes, only when this homework is that one exam (never a retake or a skill).
+  function limitOf(h){
+    if(!h || !map || h.timeLimit || h.isRetake || h.status === 'completed') return null;
+    const s = Array.isArray(h.planSources) ? h.planSources : [];
+    if(s.length > 1) return null;
+    if(s.length) return String(s[0]).startsWith('exam:') ? map.id[String(s[0]).slice(5)] || null : null;
+    return map.t[norm(h.title)] || null;
+  }
+  const mark = id => 'mi-hw-timed:' + id;
+  // Begun before timers existed: let them finish without one.
+  function begunBefore(id){
+    try{ const p = loadInProgress(id); return !!(p && p.answers.some(a => a != null) && !localStorage.getItem(mark(id))); }catch(e){ return false; }
+  }
+  const mins = h => { const n = limitOf(h); return n && !begunBefore(h.id) ? n : null; };
+
+  const list = fetchMyHomeworkIndex;
+  fetchMyHomeworkIndex = async function(){
+    const [rows] = await Promise.all([list.apply(this, arguments), load()]);
+    rows.forEach(h => { if(h._exTimed){ h.timeLimit = null; h._exTimed = false; } const n = mins(h); if(n){ h.timeLimit = n; h._exTimed = true; } });
+    return rows;
+  };
+  const start = startHomework;
+  startHomework = function(hw, ...a){
+    const n = mins(hw);
+    if(n){ try{ localStorage.setItem(mark(hw.id), String(Date.now())); }catch(e){} hw = { ...hw, timeLimit: n }; }
+    return start.call(this, hw, ...a);
+  };
+  const clear = clearInProgress;
+  clearInProgress = function(id){ try{ localStorage.removeItem(mark(id)); }catch(e){} return clear.apply(this, arguments); };
+})();
+</script>
 </body>
 </html>
