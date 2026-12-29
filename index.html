@@ -4645,61 +4645,21 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
   </div>
 
   <!-- HERO -->
-  <section class="hero wrap">
-    <div>
-      <h1>Master math with a plan that <em>works</em>.</h1>
-      <p class="lead">One-on-one and small-group math courses for EST, SAT, and ACT — taught by Mr. Mohamed Ibrahim, with clear explanations and real practice, not just formulas to memorize.</p>
-      <div class="hero-stats">
-        <div>
-          <div class="stat-num" data-count="180" data-suffix=" pts">0 pts</div>
-          <div class="stat-label">Average SAT Math score improvement</div>
-        </div>
-        <div>
-          <div class="stat-num" data-count="95" data-suffix="%">0%</div>
-          <div class="stat-label">Reach their target score</div>
-        </div>
+  <section class="hero hx hx-hero" id="hxHero">
+    <div class="hx-slot"></div>
+    <canvas id="hxCanvas" aria-hidden="true"></canvas>
+    <div class="hx-in">
+      <h1 id="hxTitle">Hard<br>questions<br>bend.</h1>
+      <p>Solve and review real EST&nbsp;1 and EST&nbsp;2 math with Mr.&nbsp;Mohamed Ibrahim. Three live sessions a week, with assistants on the days between.</p>
+      <div class="hx-cta">
+        <button class="hx-btn hx-yel open-auth-btn" data-tab="registerForm">Register</button>
+        <button class="hx-btn hx-line open-auth-btn" data-tab="signinForm">Sign in</button>
       </div>
     </div>
-
-    <div class="chart-card" id="heroPreviewCard">
-      <div class="chart-card-head">
-        <span class="mono">STUDENT DASHBOARD</span>
-        <span class="mono">PREVIEW</span>
-      </div>
-      <div class="chart-value">Welcome back, Sara <span>▲ on track</span></div>
-
-      <div class="dash-grid" style="grid-template-columns:repeat(2,1fr); gap:12px; margin:20px 0 24px;">
-        <div class="dash-card" style="padding:14px 16px;">
-          <span class="field-label">Course</span>
-          <div class="dash-value" style="font-size:0.95rem;">SAT Math Prep</div>
-        </div>
-        <div class="dash-card" style="padding:14px 16px;">
-          <span class="field-label">Status</span>
-          <div class="dash-value"><span class="status-pill status-approved">approved</span></div>
-        </div>
-      </div>
-
-      <div class="hw-summary-line">
-        <span>Homework completed</span>
-        <span>4 of 5</span>
-      </div>
-      <div class="hw-progress-outer"><div class="hw-progress-fill" style="width:80%;"></div></div>
-
-      <div class="hw-list" style="max-height:none; margin-bottom:0;">
-        <div class="hw-row">
-          <span class="hw-date">Aug 04</span>
-          <span class="hw-title">SAT Practice Set 2</span>
-          <span class="hw-status-icon done">✓</span>
-          <span class="hw-mark">9/10</span>
-        </div>
-        <div class="hw-row">
-          <span class="hw-date">Aug 06</span>
-          <span class="hw-title">Geometry Worksheet</span>
-          <span class="hw-status-icon missed">✕</span>
-          <span class="hw-mark">6/10</span>
-        </div>
-      </div>
-    </div>
+    <button type="button" class="hx-knob" id="hxKnob" aria-label="Curve handle. Drag it, or use the arrow keys, to move the curve onto the star"><i></i></button>
+    <output class="hx-eq hx-pen" id="hxEq"></output>
+    <span class="hx-tip hx-pen" id="hxTip">drag me to the star</span>
+    <p class="hx-say hx-pen" id="hxSay" aria-live="polite"></p>
   </section>
 
   <!-- STUDENT DASHBOARD (shown after sign-in) -->
@@ -5088,120 +5048,88 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
     </div>
   </section>
 
-  <!-- TRUST -->
-  <section class="trust">
-    <div class="wrap">
-      <span class="trust-label">Students preparing for</span>
-      <div class="trust-logos">
-        <span>EST</span>
-        <span>SAT</span>
-        <span>ACT</span>
-        <span>American Diploma</span>
+  <!-- A QUESTION THAT SOLVES ITSELF -->
+  <section class="section-pad hx hx-solve" id="hxSolve">
+    <svg class="hx-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+    <div class="hx-pin">
+      <div class="hx-sheet">
+        <h2>Scroll. Watch it get solved.</h2>
+        <div class="hx-q">
+          <p class="hx-qt">The graph of <b>y = x² − 6x + 11</b> has its <mark data-s="1">lowest point</mark> at</p>
+          <ol class="hx-ch" type="A">
+            <li data-x="5"><span>(−3, 2)</span></li><li data-o="5"><span>(3, 2)</span><svg viewBox="0 0 120 56" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M62 5C22 2 4 14 6 30c2 17 32 23 62 21 30-2 48-13 46-28C112 9 84 3 50 8"/></svg></li><li data-x="5"><span>(3, 11)</span></li><li data-x="5"><span>(6, 11)</span></li>
+          </ol>
+        </div>
+        <div class="hx-work hx-pen">
+          <p data-s="1">Lowest point means the vertex.</p>
+          <p data-s="2" class="big">y = x² − 6x <em>+ 9</em> + 2</p>
+          <p data-s="3" class="big">y = (x − 3)² + 2</p>
+          <p data-s="4">So slide x² right 3, up 2.</p>
+          <p data-s="5" class="red">Picked A? The sign inside flips. That's the trap.</p>
+        </div>
+        <svg class="hx-g" id="hxG" viewBox="-60 -150 230 180" aria-hidden="true">
+          <g class="grid"></g>
+          <path class="ax" d="M-55 0H165M0 25V-146"/>
+          <path class="ghost" id="hxGhost"/><path class="cv" id="hxCv"/>
+          <circle id="hxDot" r="5"/><text id="hxLab" class="hx-pen"></text>
+        </svg>
       </div>
+    </div>
+  </section>
+
+  <!-- SKILLS THAT DRAW THEMSELVES -->
+  <section class="section-pad hx hx-skills" id="hxSkills">
+    <svg class="hx-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+    <div class="hx-two">
+      <div>
+        <h2>140 skills. Tap one.</h2>
+        <p>Every topic in the exam has its own practice set, from first idea to exam level.</p>
+        <div class="hx-chips" id="hxChips" role="group" aria-label="Choose a skill to draw"></div>
+      </div>
+      <div class="hx-plot"><canvas id="hxPlot" role="img" aria-label="A graph that redraws for the skill you choose"></canvas><p class="hx-pen" id="hxPlotEq" aria-live="polite"></p></div>
+    </div>
+    <div class="hx-rows" aria-hidden="true" id="hxRows"></div>
+  </section>
+
+  <!-- THE ROUTE TO EXAM DAY -->
+  <section class="section-pad hx hx-road" id="hxRoad">
+    <svg class="hx-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+    <div class="hx-pin">
+      <h2>From today to exam day</h2>
+      <div class="hx-track" id="hxTrack">
+        <article class="hx-st"><div class="v v1"><svg viewBox="0 0 220 130" aria-hidden="true"><path class="a" d="M14 112H206M30 122V12"/><path class="d" pathLength="1" d="M40 24C70 160 120 160 150 24"/><path class="d d2" pathLength="1" d="M34 100L196 30"/></svg><span class="rec">Live</span></div><h3>Solve it live</h3><p>Three sessions a week on real EST questions. Missed one? The recording is on your page.</p></article>
+        <article class="hx-st"><div class="v v2" aria-hidden="true"></div><h3>Homework marks itself</h3><p>Submit, and your mark is there. Finish the day's homework and the next day opens.</p></article>
+        <article class="hx-st"><div class="v v3"><svg viewBox="0 0 220 130" aria-hidden="true"><path class="lp" pathLength="1" d="M150 30A52 52 0 1 0 162 78"/><path class="ah" d="M136 20l18 10-12 17"/><g class="no"><path d="M92 48l36 36M128 48L92 84"/></g><path class="yes" pathLength="1" d="M88 68l16 17 30-36"/></svg></div><h3>Mistakes come back</h3><p>Every wrong answer is saved with an explanation, and you retake it until it's right.</p></article>
+        <article class="hx-st"><div class="v v4"><b id="hxScore">200</b><span>out of 800</span><i><u></u></i><small>example</small></div><h3>Mocks give you a number</h3><p>Each mock shows your expected EST score and the lessons that will raise it most.</p></article>
+        <article class="hx-st"><div class="v v5" aria-hidden="true"><s>Attendance: present</s><s>Ratio: 8/10</s><s>Expected score: 630</s></div><h3>Parents see it too</h3><p>A WhatsApp report every evening: attendance, homework, marks and expected score.</p></article>
+      </div>
+      <div class="hx-nl" aria-hidden="true"><i id="hxNow"></i><span>today</span><span>exam day</span></div>
     </div>
   </section>
 
   <!-- STUDENT RESULTS (TikTok) -->
-  <section class="section-pad wrap" id="courses">
-    <div class="section-head reveal">
-      <div class="eyebrow">Student results</div>
-      <h2>Real students. Real scores.</h2>
-      <p>Our students share the scores they got — tap a video to watch.</p>
-    </div>
+  <section class="section-pad hx hx-res" id="courses">
+    <svg class="hx-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+    <h2>Real students, real scores</h2>
+    <p class="hx-sub">They posted them. Tap one to see.</p>
     <div class="sc-grid" id="scGrid">
       <div class="sc-card sc-skel"></div><div class="sc-card sc-skel"></div><div class="sc-card sc-skel"></div><div class="sc-card sc-skel"></div>
     </div>
     <div class="sc-foot">
-      <button type="button" class="btn btn-ghost" id="scMoreBtn" hidden>Show more</button>
-      <a class="btn btn-ghost" id="scProfileLink" href="#" target="_blank" rel="noopener" hidden>See more on TikTok ↗</a>
+      <button type="button" class="hx-btn hx-ink" id="scMoreBtn" hidden>Show more</button>
+      <a class="hx-btn hx-ink" id="scProfileLink" href="#" target="_blank" rel="noopener" hidden>See more on TikTok</a>
     </div>
   </section>
 
-  <!-- PROCESS -->
-  <section class="section-pad wrap">
-    <div class="section-head reveal">
-      <div class="eyebrow">How a course runs</div>
-      <h2>Five stages, one clear path.</h2>
-      <p>The same sequence every student moves through, start to score.</p>
+  <!-- LAST QUESTION -->
+  <section class="section-pad hx hx-last" id="hxLast">
+    <svg class="hx-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+    <h2>Last question.<br>What do you do next?</h2>
+    <div class="hx-ans">
+      <button type="button" id="hxTrap"><b>A</b><span>Keep guessing alone</span></button>
+      <button type="button" class="open-auth-btn" data-tab="registerForm" id="hxRight"><b>B</b><span>Register and solve it with us</span><svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M205 7C80 2 8 18 10 46c2 27 95 38 200 36 110-2 184-16 180-40C386 18 290 6 160 12"/></svg></button>
     </div>
-
-    <div class="process">
-      <div class="process-step reveal">
-        <div class="process-num">01</div>
-        <h3>Enroll</h3>
-        <p>Pick a course, join a small group of students at a similar level.</p>
-      </div>
-      <div class="process-step reveal">
-        <div class="process-num">02</div>
-        <h3>Learn live</h3>
-        <p>Two live sessions a week, recorded, with worked problems as the material.</p>
-      </div>
-      <div class="process-step reveal">
-        <div class="process-num">03</div>
-        <h3>Practice</h3>
-        <p>Work a matching problem set on your own before the next session.</p>
-      </div>
-      <div class="process-step reveal">
-        <div class="process-num">04</div>
-        <h3>Get reviewed</h3>
-        <p>Mr. Mohamed Ibrahim reviews your actual answers and gives specific feedback.</p>
-      </div>
-      <div class="process-step reveal">
-        <div class="process-num">05</div>
-        <h3>Results</h3>
-        <p>Leave with a mastered topic, not just notes — and a score to prove it.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- PLATFORM FLOW DIAGRAM -->
-  <section class="section-pad wrap">
-    <div class="section-head reveal">
-      <div class="eyebrow">Inside the platform</div>
-      <h2>How a student moves through the site.</h2>
-      <p>Once you're enrolled, this is the loop you'll live in — sign in, practice, get graded, come back stronger.</p>
-    </div>
-
-    <div class="flow-diagram reveal">
-      <div class="flow-node">
-        <div class="flow-icon">🔐</div>
-        <h4>Sign up &amp; get approved</h4>
-        <p>Register once — Mr. Mohamed Ibrahim approves the account before sign-in works.</p>
-      </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node">
-        <div class="flow-icon">🧠</div>
-        <h4>Practice skills &amp; exams</h4>
-        <p>Work through skill sets and practice exams at your own pace, anytime.</p>
-      </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node">
-        <div class="flow-icon">📘</div>
-        <h4>Take homework</h4>
-        <p>Complete what's assigned — graded instantly the moment you submit.</p>
-      </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node">
-        <div class="flow-icon">🎯</div>
-        <h4>Review mistakes</h4>
-        <p>Every wrong answer is saved, with a retake required within 24 hours.</p>
-      </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node">
-        <div class="flow-icon">📈</div>
-        <h4>Track progress</h4>
-        <p>Watch your streak, achievements, and leaderboard rank grow over time.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- FINAL CTA -->
-  <section class="section-pad wrap">
-    <div class="final-cta reveal">
-      <h2>Start improving your score.</h2>
-      <p>Register free and get your first homework assigned.</p>
-      <button class="btn btn-primary open-auth-btn" data-tab="registerForm" style="padding:14px 32px; position:relative;">Register now</button>
-    </div>
+    <p class="hx-pen" id="hxTrapSay" aria-live="polite"></p>
   </section>
 
 </main>
@@ -36505,6 +36433,224 @@ html.is-app .xm-pub{display:none}
     }
   });
   document.querySelector('.dash-tab-btn[data-dashtab="tabMocks"]').addEventListener('click', render);
+})();
+</script>
+<!-- ============ HOME PAGE: "Hard questions bend" ============ -->
+<style>
+@font-face{font-family:"Anybody";src:url("/fonts/anybody.woff2") format("woff2");font-weight:100 900;font-stretch:50% 150%;font-display:swap}
+@font-face{font-family:"Shantell";src:url("/fonts/shantell.woff2") format("woff2");font-weight:300 800;font-display:swap}
+.hx{--cob:#1b2ac4;--deep:#111b86;--pap:#fbfcff;--sq:#c9d9ff;--ink:#121a5e;--red:#e5321f;--yel:#ffe04a;--cy:#5de1e6;position:relative;box-sizing:border-box;max-width:none;width:100%;margin:0;padding:0}
+.hx *{box-sizing:border-box}.hx svg{max-width:none}
+.hx h1,.hx h2,.hx h3{font-family:"Anybody","Arial Black",sans-serif;letter-spacing:-.02em;margin:0;text-wrap:balance;color:inherit}
+.hx h2{font-size:clamp(2rem,5.2vw,4.4rem);line-height:.98;font-weight:800;font-stretch:112%}
+.hx-pen{font-family:"Shantell","Comic Sans MS",cursive;letter-spacing:0}
+.hero[style*="none"] ~ .hx{display:none !important}
+.hx-edge{position:absolute;left:0;bottom:calc(100% - 1px);width:100%;height:110px;pointer-events:none;z-index:3;display:block}
+.hx-btn{font:700 1.05rem/1 "Anybody",sans-serif;font-stretch:105%;min-height:54px;padding:0 28px;border-radius:12px;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;transition:font-stretch .3s,transform .15s}
+.hx-btn:hover{font-stretch:135%}.hx-btn:active{transform:scale(.97)}
+.hx-btn:focus-visible,.hx button:focus-visible{outline:3px solid var(--cy);outline-offset:3px}
+.hx-yel{background:var(--yel);color:var(--ink)}.hx-line{background:rgba(17,27,134,.6);color:#fff;box-shadow:inset 0 0 0 2px #fff}.hx-ink{background:var(--ink);color:#fff}
+/* hero */
+.hero.hx-hero{display:block;height:100svh;min-height:640px;background:var(--cob);color:#fff;overflow:hidden}
+.hx-hero canvas{position:absolute;inset:0;width:100%;height:100%}
+.hx-in{position:relative;z-index:2;padding:clamp(100px,17vh,170px) clamp(20px,6vw,96px) 0;pointer-events:none;max-width:1500px;margin:0 auto}
+.hx-in>*{pointer-events:auto}
+.hero.hx-hero h1{font-size:clamp(3.2rem,min(9.4vw,17vh),9.5rem);line-height:.86;font-weight:900;font-variation-settings:"wdth" var(--w,100);width:max-content;pointer-events:none}
+.hx-in p{font-size:clamp(1rem,1.35vw,1.2rem);line-height:1.5;max-width:30em;margin:clamp(16px,3vh,30px) 0;color:#e8ecff;pointer-events:none}
+.hx-cta{display:flex;gap:12px;flex-wrap:wrap;width:max-content;max-width:100%}
+.hx-knob{position:absolute;left:0;top:0;z-index:3;width:72px;height:72px;margin:-36px 0 0 -36px;border:0;background:none;padding:0;cursor:grab;touch-action:none;border-radius:50%}
+.hx-knob:active{cursor:grabbing}
+.hx-knob i{position:absolute;inset:20px;border-radius:50%;background:var(--yel);box-shadow:0 0 0 6px rgba(255,224,74,.28)}
+.hx-knob:not(.used) i::after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid var(--yel);animation:hxP 1.8s ease-out infinite}
+@keyframes hxP{to{transform:scale(2.6);opacity:0}}
+.hx-eq,.hx-tip,.hx-say{position:absolute;left:0;top:0;z-index:2;white-space:nowrap;pointer-events:none;font-weight:600;font-size:clamp(1.05rem,1.7vw,1.5rem)}
+.hx-tip{color:var(--yel);font-size:clamp(1rem,1.3vw,1.2rem);transition:opacity .3s}
+.hx-say{left:auto;right:120px;top:auto;bottom:30px;margin:0;color:var(--yel);text-align:right;white-space:normal;max-width:min(26em,60vw)}
+/* paper */
+.hx-solve,.hx-res{background:var(--pap) linear-gradient(var(--sq) 1px,transparent 1px) 0 0/30px 30px;color:var(--ink)}
+.hx-solve,.hx-res{background-image:linear-gradient(var(--sq) 1px,transparent 1px),linear-gradient(90deg,var(--sq) 1px,transparent 1px);background-size:30px 30px}
+.hx-solve{height:420vh}.hx-solve .hx-edge path,.hx-res .hx-edge path{fill:var(--pap)}
+.hx-pin{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+.hx-sheet{height:100%;max-width:1240px;margin:0 auto;padding:clamp(84px,13vh,130px) clamp(20px,5vw,60px) 30px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:50px;row-gap:clamp(16px,3.4vh,34px)}
+.hx-sheet h2{grid-column:1/-1}
+.hx-qt{font-size:clamp(1.15rem,1.9vw,1.65rem);line-height:1.45;margin:0 0 16px}.hx-qt b{white-space:nowrap}
+.hx-sheet mark{color:inherit;background:linear-gradient(var(--yel),var(--yel)) no-repeat 0 60%/0 80%;transition:background-size .6s}.hx-sheet mark.on{background-size:100% 80%}
+.hx-ch{list-style:none;counter-reset:c;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;font-size:clamp(1.1rem,1.6vw,1.4rem)}
+.hx-ch li{counter-increment:c;position:relative;width:max-content;padding:6px 14px 6px 0}.hx-ch li::before{content:counter(c,upper-alpha) "  ";font-weight:800;margin-right:6px}
+.hx-ch li span{position:relative}
+.hx-ch li[data-x] span::after{content:"";position:absolute;left:-4px;right:-4px;top:52%;height:3px;border-radius:3px;background:var(--red);transform:scaleX(0) rotate(-5deg);transform-origin:left;transition:transform .35s}
+.hx-ch li[data-x].on span::after{transform:scaleX(1) rotate(-5deg)}.hx-ch li[data-x].on{color:#6b73a8}
+.hx-ch li svg{position:absolute;left:-22px;top:-9px;width:calc(100% + 40px);height:calc(100% + 18px);overflow:visible}
+.hx-ch path,.hx-ans path{fill:none;stroke:var(--red);stroke-width:4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .8s ease-out}
+.hx-ch .on path{stroke-dashoffset:0}
+.hx-work p{margin:0 0 clamp(6px,1.4vh,14px);font-size:clamp(1.05rem,1.6vw,1.4rem);line-height:1.35;color:var(--cob);width:fit-content;clip-path:inset(-10% 100% -20% 0);transition:clip-path .8s cubic-bezier(.4,.1,.5,1)}
+.hx-work p.on{clip-path:inset(-10% -3% -20% 0)}.hx-work .big{font-size:clamp(1.45rem,2.7vw,2.35rem);font-weight:600}.hx-work em{font-style:normal;color:var(--red)}.hx-work .red{color:var(--red)}
+.hx-g{grid-column:2;grid-row:2/4;width:100%;height:100%;min-height:0;overflow:visible}
+.hx-g .ax{stroke:var(--ink);stroke-width:1.6;fill:none}.hx-g .cv{fill:none;stroke:var(--cob);stroke-width:4.5;stroke-linecap:round}.hx-g .ghost{fill:none;stroke:#8e9ce6;stroke-width:2;stroke-dasharray:4 5}
+.hx-g circle{fill:var(--red)}.hx-g text{font-size:13px;font-weight:700;fill:var(--red)}
+/* skills */
+.hx-skills{background:var(--yel);color:var(--ink);padding:clamp(80px,13vh,150px) 0 0;overflow:clip;overflow-clip-margin:120px}.hx-skills .hx-edge path{fill:var(--yel)}
+.hx-two{max-width:1240px;margin:0 auto;padding:0 clamp(20px,5vw,60px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:50px;align-items:center}
+.hx-two h2+p{margin-top:20px}.hx-two p{font-size:clamp(1.05rem,1.4vw,1.25rem);line-height:1.5;max-width:28em}
+.hx-chips{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:20px}
+.hx-chips button{background:none;border:0;padding:8px 0;min-height:44px;font:700 clamp(1.1rem,1.7vw,1.5rem)/1.1 "Anybody",sans-serif;font-stretch:80%;color:var(--ink);cursor:pointer;transition:font-stretch .35s,color .2s;background:linear-gradient(var(--cob),var(--cob)) no-repeat 0 calc(100% - 6px)/0 4px;transition:font-stretch .35s,background-size .35s}
+.hx-chips button:hover{font-stretch:105%}.hx-chips button[aria-pressed=true]{font-stretch:135%;color:var(--cob);background-size:100% 4px}
+.hx-plot{position:relative;aspect-ratio:1;max-height:62vh;width:100%}.hx-plot canvas{position:absolute;inset:0;width:100%;height:100%}
+.hx-plot p{position:absolute;left:0;top:calc(100% + 8px);margin:0;white-space:nowrap;font-size:clamp(1.2rem,2vw,1.7rem);font-weight:700;color:var(--cob);background:var(--yel);padding:2px 10px 2px 0}
+.hx-rows{margin-top:clamp(50px,9vh,100px);padding-bottom:150px;overflow:hidden;font:800 clamp(1.7rem,4.4vw,3.6rem)/1.12 "Anybody",sans-serif;white-space:nowrap}
+.hx-rows div{width:max-content;will-change:transform}.hx-rows div:nth-child(2){font-stretch:70%;color:var(--cob)}.hx-rows div:nth-child(3){font-stretch:140%;font-weight:300}.hx-rows span{margin-right:.8em}
+/* road */
+.hx-road{height:460vh;background:var(--cob);color:#fff}.hx-road .hx-edge path{fill:var(--cob)}
+.hx-road .hx-pin{display:flex;flex-direction:column;justify-content:center;gap:clamp(18px,5vh,50px);padding-top:60px}
+.hx-road h2{padding:0 clamp(20px,6vw,96px)}
+.hx-track{display:flex;gap:clamp(40px,7vw,110px);padding:0 clamp(20px,6vw,96px);width:max-content;will-change:transform}
+.hx-st{width:min(74vw,400px);transition:opacity .4s}.hx-st:not(.on){opacity:.45}
+.hx-st h3{font-size:clamp(1.5rem,2.4vw,2.1rem);line-height:1.05;font-weight:800;font-stretch:80%;transition:font-stretch .5s;margin:18px 0 8px}.hx-st.on h3{font-stretch:108%}
+.hx-st p{margin:0;font-size:1.05rem;line-height:1.5;color:#e4e9ff}
+.hx-st .v{position:relative;height:clamp(150px,25vh,220px);display:flex;align-items:center}
+.hx-st .v svg{height:100%;width:auto;max-width:100%;overflow:visible;fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.v1 .a{stroke:#8f9bff;stroke-width:2.5}.v1 .d,.v3 .lp,.v3 .yes{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.1s ease}.v1 .d{stroke:var(--yel)}.v1 .d2{stroke:var(--cy);transition-delay:.7s}
+.on .d,.on .lp,.on .yes{stroke-dashoffset:0}
+.rec{position:absolute;right:20%;top:4px;font:700 1rem "Anybody",sans-serif;display:flex;align-items:center;gap:8px}.rec::before{content:"";width:12px;height:12px;border-radius:50%;background:#ff5a48}.on .rec::before{animation:hxB 1.1s infinite}@keyframes hxB{50%{opacity:.2}}
+.v2{display:grid !important;grid-template-columns:repeat(4,34px) 40px;gap:8px 14px;align-content:center;justify-content:start}
+.v2 i{width:30px;height:30px;border-radius:50%;border:3px solid #aeb8ff;transition:background .25s,border-color .25s;transition-delay:calc(var(--n)*.18s)}.on .v2 i.f{background:var(--yel);border-color:var(--yel)}
+.v2 b{font:700 1.5rem/30px "Shantell",cursive;color:var(--cy);opacity:0;transform:scale(.3) rotate(-20deg);transition:.3s cubic-bezier(.3,1.8,.5,1);transition-delay:calc(var(--n)*.18s + .25s)}.v2 b.x{color:#ffb3a8}.on .v2 b{opacity:1;transform:none}
+.v3 .no{stroke:#ffb3a8;transform-origin:110px 66px;transition:transform .5s .5s,opacity .3s .7s}.on .no{transform:rotate(180deg) scale(.2);opacity:0}.v3 .yes{stroke:var(--yel);stroke-width:8;transition-delay:1s}.v3 .lp,.v3 .ah{stroke:var(--cy)}.v3 .ah{opacity:0;transition:opacity .2s 1s}.on .ah{opacity:1}
+.v4{flex-direction:column;align-items:flex-start !important;justify-content:center}.v4 b{font:900 clamp(4.4rem,13vh,7.4rem)/.85 "Anybody",sans-serif;font-variation-settings:"wdth" var(--w,60);color:var(--yel);font-variant-numeric:tabular-nums}.v4 span{margin-top:8px}.v4 i{display:block;width:88%;height:8px;border-radius:8px;background:#4552e0;margin-top:12px;overflow:hidden}.v4 u{display:block;height:100%;background:var(--yel);transform-origin:left;transform:scaleX(var(--p,0))}.v4 small{position:absolute;right:12%;top:0;color:#c8d0ff;font-size:.95rem}
+.v5{flex-direction:column;align-items:flex-start !important;justify-content:center;gap:9px}.v5 s{text-decoration:none;background:#d9fdd3;color:#12361f;padding:9px 15px;border-radius:4px 16px 16px 16px;font-size:1.02rem;opacity:0;transform:translateY(16px) scale(.9);transform-origin:left bottom;transition:.4s cubic-bezier(.3,1.5,.5,1)}.v5 s:nth-child(2){transition-delay:.35s}.v5 s:nth-child(3){transition-delay:.7s}.on .v5 s{opacity:1;transform:none}
+.hx-nl{position:relative;margin:0 clamp(20px,6vw,96px);height:56px;background:linear-gradient(#fff,#fff) 0 14px/100% 3px no-repeat,repeating-linear-gradient(90deg,#fff 0 2px,transparent 2px calc((100% - 2px)/20)) 0 7px/100% 17px no-repeat;display:flex;justify-content:space-between;align-items:flex-end}
+.hx-nl i{position:absolute;left:0;top:3px;width:25px;height:25px;margin-left:-12px;border-radius:50%;background:var(--yel);will-change:transform}
+/* results */
+.hx-res{padding:clamp(80px,14vh,150px) clamp(20px,5vw,60px) 170px}.hx-res h2,.hx-sub{max-width:1160px;margin-inline:auto}.hx-sub{font-size:1.2rem;margin-top:12px;margin-bottom:40px}
+.hx-res .sc-grid>*{transition:transform .35s cubic-bezier(.3,1.5,.5,1)}.hx-res .sc-grid>:nth-child(odd){transform:rotate(-2.4deg)}.hx-res .sc-grid>:nth-child(even){transform:rotate(1.8deg) translateY(12px)}.hx-res .sc-grid>:hover,.hx-res .sc-grid>.sc-live{transform:none}
+/* last */
+.hx-last{background:var(--deep);color:#fff;padding:clamp(80px,14vh,150px) clamp(20px,6vw,96px) clamp(90px,14vh,150px)}.hx-last .hx-edge path{fill:var(--deep)}
+.hx-ans{display:grid;gap:10px;margin-top:clamp(28px,5vh,54px);justify-items:start}
+.hx-ans button{position:relative;display:flex;gap:18px;align-items:baseline;background:none;border:0;color:#fff;text-align:left;cursor:pointer;font:700 clamp(1.35rem,3.6vw,2.9rem)/1.15 "Anybody",sans-serif;font-stretch:85%;padding:16px 26px 16px 14px;transition:font-stretch .35s}
+.hx-ans button:hover{font-stretch:102%}.hx-ans b{color:var(--cy)}.hx-ans svg{position:absolute;inset:-4px -14px;width:calc(100% + 28px);height:calc(100% + 8px);overflow:visible}.hx-ans path{stroke:var(--yel);stroke-width:5}.hx-ans .on path{stroke-dashoffset:0}
+#hxTrap span{background:linear-gradient(#ff6a57,#ff6a57) no-repeat 0 55%/0 5px;transition:background-size .4s}#hxTrap.no span{background-size:100% 5px}#hxTrap.no{color:#aab3f3;animation:hxS .35s}@keyframes hxS{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
+#hxTrapSay{min-height:1.6em;font-size:1.3rem;color:var(--yel);margin:14px 0 0 14px}
+/* header sits on the blue */
+html:has(.hx-hero:not([style*="none"])) #siteHeader.scrolled{background:#111b86 !important;--text:#fff;--muted:#dfe5ff;--line:rgba(255,255,255,.35);--panel:transparent;color:#fff;backdrop-filter:none}
+html:has(.hx-hero:not([style*="none"])) #siteHeader:not(.scrolled){--text:#fff;--muted:#dfe5ff;--line:rgba(255,255,255,.5);--panel:transparent;color:#fff}
+html:has(.hx-hero:not([style*="none"])) #siteHeader:not(.scrolled) .nav-cta>a{color:#dfe5ff !important}
+html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;right:0;top:104px;margin:0 auto;z-index:6}.hx-slot{position:absolute;left:16px;right:16px;bottom:14px;z-index:5}.hx-slot .app-card{margin:0}
+@media(min-width:861px){html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{left:auto;right:clamp(20px,6vw,96px);width:470px;margin:0}}
+@media(max-width:860px){
+ .hero.hx-hero{height:auto;min-height:max(100svh,780px);padding-bottom:400px}.hx-in{padding-top:92px}html.xmas .hx-in{padding-top:182px}html.xmas .hero.hx-hero{min-height:850px}html.xmas .xm-pub .xm-card{padding:9px 14px;border-radius:14px}html.xmas .xm-pub .xm-card span{display:none}html.xmas .xm-pub .xm-card svg{width:28px;height:33px}html.xmas .xm-pub .xm-card b{font-size:.92rem}
+ .hero.hx-hero h1{font-size:clamp(2.7rem,15.4vw,5rem)}.hx-in p{margin:14px 0 16px}.hx-say{left:20px;right:92px;text-align:left;bottom:18px;max-width:none}.hx-hero:has(.app-card) .hx-say{bottom:96px}
+ .hx-sheet{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);row-gap:10px;padding-top:98px;padding-bottom:14px}.hx-g{grid-column:1;grid-row:4}.hx-sheet h2{font-size:1.55rem}.hx-work p{font-size:1.02rem;margin-bottom:4px}.hx-work .big{font-size:1.4rem}.hx-res .sc-grid{gap:14px}.hx-res .sc-grid>*{flex:0 1 calc(50% - 7px);min-width:0;max-width:none}.hx-res{padding-inline:20px}.hx-skills{padding-top:110px}.hx-rows{margin-top:80px}.hx-track{padding-right:44px}.hx-qt{margin-bottom:6px}.hx-ch{gap:0 16px}.hx-solve,.hx-res{background-size:24px 24px}
+ .hx-two{grid-template-columns:minmax(0,1fr);gap:26px}.hx-plot{max-height:none}.hx-edge{height:64px}.hx-rows{padding-bottom:110px}
+}
+@media(prefers-reduced-motion:reduce){.hx-solve,.hx-road{height:auto}.hx-pin{position:static;height:auto;min-height:100svh}.hx-track{width:auto;flex-wrap:wrap}.hx-nl{display:none}.hx *{transition:none !important;animation:none !important}.hx-road .hx-pin{padding:110px 0}}
+</style>
+<script>
+(function(){
+  const $ = id => document.getElementById(id), hero = $('hxHero'); if(!hero) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  let slow = false, lm = 0, av = 16;   // older phones get a lighter drawing
+  const shown = el => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > -60 && r.top < innerHeight + 60; };
+  const setup = c => { const d = Math.min(devicePixelRatio || 1, slow ? 1 : 2), w = c.clientWidth, h = c.clientHeight; if(c.width !== Math.round(w * d) || c.height !== Math.round(h * d)){ c.width = Math.round(w * d); c.height = Math.round(h * d); } const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h); return [x, w, h]; };
+  const sgn = (v, d) => (v < 0 ? '− ' : '+ ') + Math.abs(v).toFixed(d).replace(/\.0$/, '');
+
+  /* ---- hero: a sheet of graph paper you can bend ---- */
+  const cv = $('hxCanvas'), knob = $('hxKnob'), eq = $('hxEq'), tip = $('hxTip'), title = $('hxTitle'), say = $('hxSay');
+  const P = { h: 2, k: 2, th: 0, tk: 0, vh: 0, vk: 0 }; let drag = false, last = -1e9, t0 = 0, hits = 0, sparks = [], U = 50, ox = 0, oy = 0, star = { x: 2, y: 2 }, used = false;
+  const SAY = ['You just moved a vertex. That is one of the 140 skills.', 'Again. The number inside the bracket moves it sideways.', 'And the number outside lifts it. You have got it.', 'Three of these in the exam, and you will smile at all of them.'];
+  function geo(w, h){ const ph = w < 861; U = ph ? w / 9 : clamp(w / 24, 44, 78); ox = ph ? w * .42 : w * .7; oy = ph ? h - 150 : h * .72; return ph; }
+  const STARS = innerWidth < 861 ? [[-2, 1], [3, 2], [0, 1], [2, 3], [-3, 2]] : [[-2, 1], [2, 4], [-1, 3], [3, 1], [1, 5]];
+  function frame(ms){
+    if(!t0) t0 = ms; const t = (ms - t0) / 1000, [x, w, h] = setup(cv), ph = geo(w, h);
+    const idle = !drag && ms - last > 4500;
+    if(idle && !calm){ P.th = (ph ? .6 : -.4) + Math.sin(t * .55) * 2.2; P.tk = 1.9 + Math.sin(t * .83) * 1.1; }
+    if(calm && !used){ P.h = P.th = 0; P.k = P.tk = 1; }
+    P.vh = (P.vh + (P.th - P.h) * .09) * .78; P.vk = (P.vk + (P.tk - P.k) * .09) * .78; P.h += P.vh; P.k += P.vk;
+    const a = clamp(.62 - P.k * .11, .12, .95), kx = ox + P.h * U, ky = oy - P.k * U;
+    // the grid is pulled toward the handle
+    const R = U * 3.1, pull = (px, py) => { const dx = kx - px, dy = ky - py, f = .42 * Math.exp(-(dx * dx + dy * dy) / (R * R)); return [px + dx * f, py + dy * f]; };
+    const st = U / 3; x.lineWidth = 1; x.strokeStyle = 'rgba(160,176,255,.34)'; x.beginPath();
+    const line = (fx, n) => { for(let i = 0; i <= n; i++){ const q = pull(...fx(i / n)); i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); } };
+    for(let gx = ox % U; gx <= w; gx += U) line(s => [gx, s * h], Math.ceil(h / st));
+    for(let gy = oy % U; gy <= h; gy += U) line(s => [s * w, gy], Math.ceil(w / st));
+    x.stroke(); x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 2; x.beginPath(); line(s => [ox, s * h], 60); line(s => [s * w, oy], 90); x.stroke();
+    // the curve draws itself in from the vertex
+    const g = calm ? 1 : clamp((t - .15) / 1.3, 0, 1), sp = (1 - Math.pow(1 - g, 3)) * w / U; x.lineCap = x.lineJoin = 'round';
+    x.strokeStyle = '#5de1e6'; x.lineWidth = ph ? 6 : 9; x.beginPath();
+    for(let i = 0; i <= 120; i++){ const dx = (i / 60 - 1) * sp, X = kx + dx * U, Y = ky - a * dx * dx * U; i ? x.lineTo(X, Y) : x.moveTo(X, Y); } x.stroke();
+    // star
+    const sx = ox + star.x * U, sy = oy - star.y * U, r = U * (.3 + .04 * Math.sin(t * 4)); x.fillStyle = '#ffe04a'; x.beginPath();
+    for(let i = 0; i < 10; i++){ const q = i * Math.PI / 5 - Math.PI / 2 + (calm ? 0 : Math.sin(t * 1.3) * .25), rr = i % 2 ? r * .45 : r; x.lineTo(sx + Math.cos(q) * rr, sy + Math.sin(q) * rr); } x.closePath(); x.fill();
+    sparks = sparks.filter(s => ms - s.t < 700); x.lineWidth = 4; sparks.forEach(s => { const q = (ms - s.t) / 700, e = 1 - Math.pow(1 - q, 3); x.strokeStyle = s.c; x.globalAlpha = 1 - q; x.beginPath(); x.moveTo(s.x + Math.cos(s.a) * e * s.d * .6, s.y + Math.sin(s.a) * e * s.d * .6); x.lineTo(s.x + Math.cos(s.a) * e * s.d, s.y + Math.sin(s.a) * e * s.d); x.stroke(); x.globalAlpha = 1; });
+    if(drag && Math.hypot(P.h - star.x, P.k - star.y) < .42) hit(sx, sy, ms);
+    knob.style.transform = `translate(${kx}px,${ky}px)`;
+    eq.textContent = `y = ${a.toFixed(1)}${Math.abs(P.h) < .05 ? 'x²' : `(x ${sgn(-P.h, 1)})²`}${Math.abs(P.k) < .05 ? '' : ' ' + sgn(P.k, 1)}`;
+    const ew = eq.offsetWidth; eq.style.transform = `translate(${clamp(kx - ew / 2, 14, w - ew - 14)}px,${ky + 30}px)`;
+    const tw = tip.offsetWidth; tip.style.transform = `translate(${clamp(kx - tw / 2, 14, w - tw - 14)}px,${ky + 60}px)`;
+    title.style.setProperty('--w', calm ? 100 : clamp((ph ? 126 : 150) - a * (ph ? 82 : 100), 50, ph ? 104 : 128).toFixed(1));
+  }
+  function hit(sx, sy, ms){
+    const C = ['#ffe04a', '#fff', '#5de1e6']; for(let i = 0; i < 18; i++) sparks.push({ x: sx, y: sy, a: i * Math.PI / 9, d: U * (1 + (i % 3) * .5), t: ms, c: C[i % 3] });
+    say.textContent = SAY[Math.min(hits, SAY.length - 1)]; hits++; tip.style.opacity = 0; const n = STARS[hits % STARS.length]; star = { x: n[0], y: n[1] };
+  }
+  const lim = () => { const w = cv.clientWidth, ph = w < 861; P.th = clamp(P.th, ph ? -3.2 : -6, ph ? 4.6 : 6); P.tk = clamp(P.tk, -1, ph ? 4.6 : 6); };
+  const move = e => { const r = cv.getBoundingClientRect(); P.th = (e.clientX - r.left - ox) / U; P.tk = (oy - (e.clientY - r.top)) / U; lim(); last = performance.now(); };
+  knob.addEventListener('pointerdown', e => { drag = used = true; knob.classList.add('used'); knob.setPointerCapture(e.pointerId); move(e); });
+  knob.addEventListener('pointermove', e => { if(drag) move(e); });
+  ['pointerup', 'pointercancel'].forEach(n => knob.addEventListener(n, () => { drag = false; last = performance.now(); }));
+  knob.addEventListener('keydown', e => { const d = { ArrowLeft: [-.5, 0], ArrowRight: [.5, 0], ArrowUp: [0, .5], ArrowDown: [0, -.5] }[e.key]; if(!d) return; e.preventDefault(); used = drag = true; P.th = Math.round(P.h * 2) / 2 + d[0]; P.tk = Math.round(P.k * 2) / 2 + d[1]; lim(); last = performance.now(); setTimeout(() => drag = false, 700); });
+  star = { x: STARS[0][0], y: STARS[0][1] };
+
+  /* ---- the question ---- */
+  const so = $('hxSolve'), marks = [...so.querySelectorAll('[data-s],[data-x],[data-o]')], cur = $('hxCv'), dot = $('hxDot'), lab = $('hxLab');
+  { let d = ''; for(let i = -2; i <= 7; i++) d += `M${i * 20} 25V-146`; for(let j = -1; j <= 7; j++) d += `M-55 ${-j * 20}H165`; const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('style', 'stroke:#9db6f5;stroke-width:.8'); so.querySelector('.grid').appendChild(p); }
+  const para = (h, k, s) => { let d = ''; for(let i = 0; i <= 40; i++){ const u = (i / 20 - 1) * s; d += (i ? 'L' : 'M') + ((h + u) * 20).toFixed(1) + ' ' + (-(k + u * u) * 20).toFixed(1); } return d; };
+  $('hxGhost').setAttribute('d', para(0, 0, 2.6));
+  function solve(){
+    const r = so.getBoundingClientRect(), p = calm ? 1 : clamp(-r.top / (r.height - innerHeight), 0, 1), s = p * 6.2; marks.forEach(m => m.classList.toggle('on', s >= +(m.dataset.s || m.dataset.x || m.dataset.o)));
+    const q = clamp(s - 4, 0, 1), e = q * q * (3 - 2 * q), hx = 3 * clamp(e * 2, 0, 1), k = 2 * clamp(e * 2 - 1, 0, 1); cur.setAttribute('d', para(hx, k, 2.6)); dot.setAttribute('cx', hx * 20); dot.setAttribute('cy', -k * 20); lab.setAttribute('x', hx * 20 + 9); lab.setAttribute('y', -k * 20 + 16); lab.textContent = `(${hx.toFixed(hx % 1 > .04 && hx % 1 < .96 ? 1 : 0)}, ${k.toFixed(k % 1 > .04 && k % 1 < .96 ? 1 : 0)})`;
+  }
+
+  /* ---- skills ---- */
+  const N = 240, half = N / 2, two = (f, g) => i => i < half ? f(i / (half - 1)) : g((i - half) / (half - 1)), fx = f => i => { const X = (i / (N - 1)) * 12 - 6; return [X, f(X)]; };
+  const SK = [['Circle', '(x − 1)² + (y + 1)² = 16', i => { const q = i / (N - 1) * Math.PI * 2; return [1 + 4 * Math.cos(q), -1 + 4 * Math.sin(q)]; }], ['Quadratic', 'y = x² − 4', fx(X => X * X - 4)], ['System of two equations', 'x + y = 3 and y = 2x − 3', two(s => [s * 12 - 6, 9 - s * 12], s => [s * 12 - 6, 2 * (s * 12 - 6) - 3]), 1], ['Asymptote', 'y = 4/(x − 1) + 1', two(s => { const X = -6 + s * 6.75; return [X, 4 / (X - 1) + 1]; }, s => { const X = 1.25 + s * 4.75; return [X, 4 / (X - 1) + 1]; }), 1], ['Absolute value', 'y = |x − 1| − 3', fx(X => Math.abs(X - 1) - 3)], ['Exponential graph', 'y = 2ˣ − 3', fx(X => Math.pow(2, X) - 3)], ['Trigonometry', 'y = 3 sin x', fx(X => 3 * Math.sin(X))], ['Line of best fit', 'y = 0.7x + 0.5', fx(X => .7 * X + .5), 0, 1], ['Inequality graph', 'y < x + 1', fx(X => X + 1), 0, 0, 1]];
+  const plot = $('hxPlot'), peq = $('hxPlotEq'); let from = SK[0][2], cur2 = 0, prev = 0, tm = -1e9, pts = null, autoAt = 0, touched = false, inside = false;
+  const pt = (s, i) => { const q = SK[s][2](i); return [q[0], clamp(q[1], -14, 14)]; };
+  function pick(i, by){ if(i === cur2 && pts) return; from = pts ? pts.map(p => p.slice()) : null; prev = cur2; cur2 = i; tm = performance.now(); if(by) touched = true; [...$('hxChips').children].forEach((b, j) => b.setAttribute('aria-pressed', j === i)); peq.textContent = SK[i][1]; }
+  SK.forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = s[0]; b.setAttribute('aria-pressed', i === 0); b.onclick = () => pick(i, true); $('hxChips').appendChild(b); }); peq.textContent = SK[0][1];
+  const DOTS = Array.from({ length: 16 }, (_, i) => { const X = -5 + i * .66; return [X, .7 * X + .5 + Math.sin(i * 7.3) * 1.1]; });
+  function drawPlot(ms){
+    if(!inside){ inside = true; tm = ms; from = null; autoAt = ms + 3200; } if(!touched && !calm && ms > autoAt){ pick((cur2 + 1) % SK.length); autoAt = ms + 3000; }
+    const [x, w, h] = setup(plot), u = Math.min(w, h) / 12, cx = w / 2, cy = h / 2, q = calm ? 1 : clamp((ms - tm) / 1000, 0, 1);
+    x.save(); x.beginPath(); x.rect(cx - 6 * u, cy - 6 * u, 12 * u, 12 * u); x.clip(); x.strokeStyle = 'rgba(18,26,94,.22)'; x.lineWidth = 1; x.beginPath(); for(let i = -6; i <= 6; i++){ x.moveTo(cx + i * u, 0); x.lineTo(cx + i * u, h); x.moveTo(0, cy + i * u); x.lineTo(w, cy + i * u); } x.stroke(); x.strokeStyle = '#121a5e'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx, 0); x.lineTo(cx, h); x.moveTo(0, cy); x.lineTo(w, cy); x.stroke();
+    pts = []; for(let i = 0; i < N; i++){ const T = pt(cur2, i); if(!from){ pts.push(T); continue; } const e0 = clamp(q * 1.6 - (i / N) * .6, 0, 1), c1 = 1.70158, e = 1 + (c1 + 1) * Math.pow(e0 - 1, 3) + c1 * Math.pow(e0 - 1, 2); pts.push([from[i][0] + (T[0] - from[i][0]) * e, from[i][1] + (T[1] - from[i][1]) * e]); }
+    if(SK[cur2][5]){ x.fillStyle = 'rgba(27,42,196,.2)'; x.beginPath(); x.moveTo(cx - 6 * u, cy + 6 * u); pts.forEach(p => x.lineTo(cx + p[0] * u, cy - p[1] * u)); x.lineTo(cx + 6 * u, cy + 6 * u); x.globalAlpha = q; x.fill(); x.globalAlpha = 1; x.setLineDash([u * .45, u * .35]); }
+    if(SK[cur2][4]) DOTS.forEach((d, i) => { const e = clamp(q * 2 - i * .06, 0, 1); x.fillStyle = '#e5321f'; x.beginPath(); x.arc(cx + d[0] * u, cy - d[1] * u, u * .17 * e, 0, 7); x.fill(); });
+    const upto = from ? N : Math.ceil(q * N), brk = SK[cur2][3] || (q < .5 && SK[prev][3]); x.strokeStyle = '#1b2ac4'; x.lineWidth = Math.max(5, u * .17); x.lineCap = SK[cur2][5] ? 'butt' : 'round'; x.lineJoin = 'round'; x.beginPath(); for(let i = 0; i < upto; i++){ const X = cx + pts[i][0] * u, Y = cy - pts[i][1] * u; (!i || (brk && i === half)) ? x.moveTo(X, Y) : x.lineTo(X, Y); } x.stroke(); x.restore();
+  }
+  const NAMES = ['Ratio', 'Percent word problem', 'Asymptote', 'Venn diagram and two-way table', 'Exponent', 'Complex', 'Composite function', 'Box plot', 'Isolation', 'Linear slope', 'Geometric sequence', 'Inverse function', 'Similarity', 'Standard deviation', 'Rates', 'Factorization', 'Line of best fit', 'Trigonometry triangles', 'Simple and compound interest', 'Quadratic vertex', 'Probability tree', 'Extraneous solution', 'Translation', 'Median', 'Survey', 'Coding', 'Inequality word problem'];
+  const rows = $('hxRows'); for(let r = 0; r < 3; r++){ const d = document.createElement('div'), l = NAMES.filter((_, i) => i % 3 === r); d.innerHTML = l.concat(l, l).map(n => `<span>${n}</span>`).join(''); rows.appendChild(d); } const rowEl = [...rows.children]; let rx = 0;
+
+  /* ---- road ---- */
+  const road = $('hxRoad'), track = $('hxTrack'), sts = [...track.children], now = $('hxNow'), score = $('hxScore'); let sc = 200;
+  road.querySelector('.v2').innerHTML = [1, 3, 0, 2].map((f, r) => [0, 1, 2, 3].map(c => `<i class="${c === f ? 'f' : ''}" style="--n:${r}"></i>`).join('') + `<b class="${r === 2 ? 'x' : ''}" style="--n:${r}">${r === 2 ? '✗' : '✓'}</b>`).join('');
+  function drive(){
+    if(calm){ sts.forEach(s => s.classList.add('on')); score.textContent = 630; return; }
+    const r = road.getBoundingClientRect(), p = clamp(-r.top / (r.height - innerHeight), 0, 1), max = track.scrollWidth - document.documentElement.clientWidth; track.style.transform = `translate3d(${-p * Math.max(0, max)}px,0,0)`; now.style.transform = `translateX(${p * now.parentNode.clientWidth}px)`;
+    const live = r.top < innerHeight * .35, at = p * (sts.length - 1); sts.forEach((s, i) => s.classList.toggle('on', live && at > i - .45));
+    const goal = sts[3].classList.contains('on') ? 630 : 200; sc += (goal - sc) * .06; const v = Math.abs(goal - sc) < 4 ? goal : Math.round(sc / 10) * 10; if(score.textContent !== String(v)) score.textContent = v; const f = (v - 200) / 600; score.parentNode.style.setProperty('--p', f); score.style.setProperty('--w', 60 + f * 70);
+  }
+
+  /* ---- edges bend with the speed of the scroll ---- */
+  const edges = [...document.querySelectorAll('.hx-edge')]; let ly = scrollY, vel = 0, b = 0, vb = 0;
+  function bend(){ const dy = scrollY - ly; ly = scrollY; vel += (clamp(Math.abs(dy) * 2.4, 0, 100) - vel) * .2; vb = (vb + (vel - b) * .1) * .8; b += vb; const c = clamp(b, 0, 100); edges.forEach(e => { if(shown(e)) e.firstElementChild.setAttribute('d', `M0 100Q50 ${100 - c * 1.9} 100 100Z`); }); rx += .6 + dy * .35; if(shown(rows)) rowEl.forEach((d, i) => { const L = d.scrollWidth / 3, o = (((rx * (i === 1 ? -1 : 1)) % L) + L) % L; d.style.transform = `translate3d(${-o}px,0,0)`; }); }
+
+  /* ---- last question ---- */
+  $('hxTrap').onclick = e => { const el = e.currentTarget; el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); $('hxTrapSay').textContent = 'That one is the trap. Try the other.'; };
+  new IntersectionObserver(en => en.forEach(x => { if(x.isIntersecting) $('hxRight').classList.add('on'); }), { threshold: .8 }).observe($('hxRight'));
+
+  let ready = false;
+  function loop(ms){ requestAnimationFrame(loop); if(document.hidden || !hero.offsetHeight) return; const gap = ms - lm; lm = ms; if(gap < 200){ av += (gap - av) * .03; if(av > 30) slow = true; } if(shown(hero)) frame(ms); if(shown(so)) solve(); if(shown(plot)) drawPlot(ms); else inside = false; if(shown(road)) drive(); if(!calm) bend(); if(!ready){ ready = true; edges.forEach(e => e.firstElementChild.setAttribute('d', 'M0 100Z')); } }
+  requestAnimationFrame(loop);
 })();
 </script>
 </body>
