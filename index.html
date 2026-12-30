@@ -4157,6 +4157,10 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
   /* blank-question check */
   .blank-check{ position:fixed; inset:0; z-index:4000; background:rgba(8,14,20,.55); display:flex; align-items:center; justify-content:center; padding:16px; }
   .blank-card{ background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:16px; padding:22px 20px; width:min(460px, 100%); max-height:calc(100dvh - 32px); overflow-y:auto; box-shadow:0 18px 50px rgba(0,0,0,.35); }
+  .ep-rv-actions .btn{ min-width:0; padding-left:10px; padding-right:10px; }
+  .blank-bar{ position:relative; height:10px; border-radius:99px; background:var(--line); margin:4px 0 14px; }
+  .blank-bar i{ position:absolute; inset:0 auto 0 0; border-radius:99px; background:var(--signal); }
+  .blank-bar b{ position:absolute; top:-4px; bottom:-4px; width:3px; border-radius:2px; background:var(--text); }
   .blank-card h3{ font-size:1.1rem; margin-bottom:8px; }
   .blank-card p{ color:var(--muted); font-size:0.92rem; margin-bottom:14px; }
   .blank-chips{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
@@ -11768,11 +11772,14 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     document.querySelectorAll('.blank-check').forEach(el => el.remove());
     const answered = answers.length - blanks.length;
     const n = blanks.length, s = n === 1 ? '' : 's';
+    // Homework can't be handed in nearly empty: opts.need = how many must be answered first.
+    const more = Math.max(0, (opts.need || 0) - answered), ms = more === 1 ? '' : 's';
     const box = document.createElement('div');
     box.className = 'blank-check';
     box.innerHTML = `<div class="blank-card" role="dialog" aria-modal="true">
-      <h3>⚠ ${n} question${s} not answered yet</h3>
-      <p>${opts.practice
+      <h3>${more ? `Answer ${more} more question${ms} to submit` : `⚠ ${n} question${s} not answered yet`}</h3>
+      ${more ? `<div class="blank-bar" aria-hidden="true"><i style="width:${Math.round(answered / answers.length * 100)}%"></i><b style="left:${Math.round(opts.need / answers.length * 100)}%"></b></div>` : ''}
+      <p>${more ? `You answered ${answered} of ${answers.length}. You can submit when you reach ${opts.need}. Your answers so far are saved on this device.` : opts.practice
         ? (answered > 0
             ? `If you finish now you're marked on the ${answered} you answered — the ${n} blank one${s} stay in this skill for next time.`
             : `You haven't answered any question yet.`)
@@ -11780,7 +11787,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <div class="blank-chips">${blanks.slice(0, 60).map(i => `<button type="button" class="blank-chip" data-i="${i}">${i + 1}</button>`).join('')}${n > 60 ? ' …' : ''}</div>
       <div class="blank-actions">
         <button type="button" class="btn btn-primary blank-go">Answer question ${blanks[0] + 1}</button>
-        ${opts.practice && answered === 0 ? '' : `<button type="button" class="btn btn-ghost blank-submit">${opts.practice ? 'Finish anyway' : 'Submit anyway'}</button>`}
+        ${more || (opts.practice && answered === 0) ? '' : `<button type="button" class="btn btn-ghost blank-submit">${opts.practice ? 'Finish anyway' : 'Submit anyway'}</button>`}
       </div></div>`;
     document.body.appendChild(box);
     const close = ()=> box.remove();
@@ -11795,6 +11802,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   const NEXT_TAP_GUARD_MS = 450;
 
   function startExam(exam, matchMode, opts){
+    delete examPlayer.dataset.need;
     const practice = opts && opts.practice ? opts : null;   // skill practice: mark only what they answer
     let current = 0;
     const answers = new Array(exam.questions.length).fill(null);
@@ -13032,8 +13040,10 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   // check with something unambiguous: it only completes when the student
   // actually opens and finishes THIS item, tracked the same reliable way
   // as any other homework.
-  async function createRetakeHomework(username, sourceTitle, mistakeEntries){
+  async function createRetakeHomework(username, sourceTitle, mistakeEntries, retakeId){
     if(!username || !mistakeEntries || mistakeEntries.length === 0) return;
+    // One homework makes one retake: its id comes from the homework, so a second submission finds it already there.
+    if(retakeId){ invalidateDbCache('homework'); if(await dbGet('homework', retakeId)) return; }
 
     // A mistake record can be missing its option content — older records
     // saved before some fields existed, or one whose images never finished
@@ -13080,7 +13090,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     }
 
     if(questions.length === 0) return; // nothing salvageable — don't create an empty retake
-    const id = generateId('hw');
+    const id = retakeId || generateId('hw');
     await saveHomeworkAssignment(id, {
       username, title: `Retake: ${sourceTitle}`, dueDate: null, timeLimit: null,
       isRetake: true, questions, status: 'assigned', score: null, submittedAt: null,
@@ -21007,7 +21017,17 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   }
 
   /* ---------------- HOMEWORK PLAYER (student answers, auto-graded) ---------------- */
+  const HW_MIN_ANSWERED = 0.6;   // share of a homework that must be answered before it can be submitted
+  // Already handed in (another tab, an old list on screen): never play or submit it again.
+  function homeworkAlreadyIn(){
+    stopActiveTimer(); unlockQuiz();
+    examPlayer.innerHTML = `<div class="exam-score"><h3 style="margin-bottom:10px;">This homework is already submitted</h3><p style="color:var(--muted);margin-bottom:22px;">Your first submission is the one that counts.</p><button class="btn btn-primary" id="hwInClose" style="width:100%;">Close</button></div>`;
+    examModal.classList.add('open');
+    document.getElementById('hwInClose').addEventListener('click', async ()=>{ examModal.classList.remove('open'); invalidateDbCache('homework'); await renderStudentHomework(); try{ await renderOverview(); }catch(e){} });
+  }
   function startHomework(hw){
+    if(hw.status === 'completed'){ homeworkAlreadyIn(); return; }
+    examPlayer.dataset.need = Math.ceil(hw.questions.length * HW_MIN_ANSWERED - 1e-9);
     let current = 0;
     const answers = new Array(hw.questions.length).fill(null);
     const flagged = new Array(hw.questions.length).fill(false);
@@ -21137,18 +21157,26 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       document.getElementById('examNextBtn').addEventListener('click', ()=>{
         if(Date.now() - (examPlayer._shownAt || 0) < NEXT_TAP_GUARD_MS) return;
         if(current === hw.questions.length-1){
-          askAboutBlanks(answers, { practice: false, onJump: (i)=>{ current = i; rememberProgress(); renderQuestion(); }, onSubmit: ()=> submitHomework() });
+          askAboutBlanks(answers, { practice: false, need: Math.ceil(hw.questions.length * HW_MIN_ANSWERED - 1e-9), onJump: (i)=>{ current = i; rememberProgress(); renderQuestion(); }, onSubmit: ()=> submitHomework() });
         }
         else { current++; rememberProgress(); renderQuestion(); }
       });
     }
 
     let homeworkSubmitted = false;
+    let sentBefore = false;            // a retry from this same screen
+    const savedMistakes = new Map();   // question number -> mistake already saved, so a retry never saves it twice
     async function submitHomework(){
       if(homeworkSubmitted) return;
       homeworkSubmitted = true;
       stopActiveTimer();
       unlockQuiz();
+      if(!sentBefore){
+        examPlayer.innerHTML = `<div class="exam-score"><p style="color:var(--muted);">Submitting…</p></div>`;
+        let now = null; try{ invalidateDbCache('homework'); now = await dbGet('homework', hw.id); }catch(e){}
+        if(now && now.status === 'completed'){ clearInProgress(hw.id); homeworkAlreadyIn(); return; }
+      }
+      sentBefore = true;
       const correctCount = hw.questions.reduce((sum,q,i)=> sum + (answers[i]===q.correct ? 1 : 0), 0);
       const pct = Math.round((correctCount / hw.questions.length) * 100);
       const score = { correct: correctCount, total: hw.questions.length, pct };
@@ -21173,7 +21201,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       const mistakeEntries = [];
       if(currentStudent){
         hw.questions.forEach((q,i)=>{
-          if(answers[i] !== q.correct){
+          if(answers[i] !== q.correct && !savedMistakes.has(i + 1)){
             mistakeEntries.push({
               username: currentStudent.username, lesson: q.lesson || 'General', source: hw.title,
               text: q.text || (q.image ? '(question with image)' : ''), image: q.image || null,
@@ -21236,8 +21264,9 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       clearInProgress(hw.id);
       const succeededEntries = mistakeEntries.filter((entry, i) => mistakeResults[i] !== false);
       removeFromMistakeQueue(succeededEntries); // only the ones actually confirmed saved — anything that failed (or never got a chance to run) stays queued
-      if(hasMistakes && succeededEntries.length > 0){
-        createRetakeHomework(hw.username, hw.title, succeededEntries).catch(err => console.error('Could not create retake homework:', err));
+      succeededEntries.forEach(e => savedMistakes.set(e.questionNumber, e));
+      if(hasMistakes && savedMistakes.size > 0){
+        createRetakeHomework(hw.username, hw.title, [...savedMistakes.values()], `${hw.id}-r`).catch(err => console.error('Could not create retake homework:', err));
       }
       const failedMistakeEntries = mistakeEntries.filter((entry, i) => mistakeResults[i] === false);
       // Anonymized — just a number, no other students' names or identities.
@@ -33543,10 +33572,11 @@ function scWire(){
       e.preventDefault(); e.stopImmediatePropagation();
       const btns = [...player.querySelectorAll('.q-nav-btn')];
       const done = btns.filter(b => b.classList.contains('answered')).length, flags = btns.filter(b => b.classList.contains('flagged')).length;
-      const { ov, close } = overlay(`<h3>Check your answers</h3><div class="sub">Tap a number to go back to it. Nothing is sent until you press Submit.</div>
-        ${btns.length - done ? `<div class="sub" style="color:var(--ember)">Blank questions count as wrong if you submit now.</div>` : ""}<div class="ep-rv-sum"><span>✓ ${done} answered</span><span>– ${btns.length - done} blank</span><span>🚩 ${flags} flagged</span></div>
+      const need = +player.dataset.need || 0, more = Math.max(0, need - done), first = btns.findIndex(b => !b.classList.contains('answered'));   // homework: most questions must be answered first
+      const { ov, close } = overlay(`<h3>${more ? `Answer ${more} more to submit` : 'Check your answers'}</h3><div class="sub">${more ? `You need at least ${need} of ${btns.length} answered. Your answers so far are saved on this device.` : 'Tap a number to go back to it. Nothing is sent until you press Submit.'}</div>
+        ${more ? `<div class="blank-bar" aria-hidden="true"><i style="width:${done / btns.length * 100}%"></i><b style="left:${need / btns.length * 100}%"></b></div>` : btns.length - done ? `<div class="sub" style="color:var(--ember)">Blank questions count as wrong if you submit now.</div>` : ""}<div class="ep-rv-sum"><span>✓ ${done} answered</span><span>– ${btns.length - done} blank</span><span>🚩 ${flags} flagged</span></div>
         <div class="ep-rv-grid">${btns.map((b, k) => `<button type="button" class="ep-rv-q ${b.classList.contains('answered') ? 'done' : 'blank'}${b.classList.contains('flagged') ? ' flag' : ''}" data-k="${k}">${k + 1}</button>`).join('')}</div>
-        <div class="ep-rv-actions"><button type="button" class="btn btn-ghost" data-a="back">Keep working</button><button type="button" class="btn btn-primary" data-a="submit">Submit ${btns.length - done ? `(${btns.length - done} blank)` : ''}</button></div>`);
+        <div class="ep-rv-actions">${more ? `<button type="button" class="btn btn-primary" style="flex:1" data-k="${first}">Go to question ${first + 1}</button></div>` : `<button type="button" class="btn btn-ghost" data-a="back">Keep working</button><button type="button" class="btn btn-primary" data-a="submit">Submit ${btns.length - done ? `(${btns.length - done} blank)` : ''}</button></div>`}`);
       ov.addEventListener('click', ev => {
         const q = ev.target.closest('[data-k]'); const a = ev.target.closest('[data-a]');
         if(q){ close(); const nb = player.querySelectorAll('.q-nav-btn')[+q.dataset.k]; if(nb) nb.click(); }
