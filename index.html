@@ -6622,6 +6622,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="admin-tab" data-tab="homeworkPanel" data-roles="admin,assistant,act-admin">Homework</button>
       <button class="admin-tab" data-tab="strikesPanel" data-roles="admin">⚠️ Strikes</button>
       <button class="admin-tab" data-tab="mocksPanel" data-roles="admin">🎯 Mock results</button>
+      <button class="admin-tab" data-tab="weeklyPanel" data-roles="admin,assistant,act-admin">💪 Weekly practice</button>
       <button class="admin-tab" data-tab="ideasPanel" data-roles="admin,assistant,act-admin">💡 Ideas</button>
       <button class="admin-tab" data-tab="showcasePanel" data-roles="admin">🎬 Results videos</button>
       <button class="admin-tab" data-tab="skillsPanel" data-roles="admin,act-admin">Skills</button>
@@ -6769,6 +6770,12 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <div class="admin-note">Choose a mock to see each student's mark and expected score, the questions they got wrong and the lessons behind them. Only the first try counts, so retakes don't change the marks.</div>
       <div class="mk-bar"><label>Choose the mock<select id="mkPick"></select></label><button type="button" class="btn btn-ghost" id="mkRefresh">Refresh</button></div>
       <div id="mkBody"></div>
+    </div>
+
+    <div class="admin-panel" id="weeklyPanel">
+      <div class="admin-note">Every Saturday each student gets up to 5 weak points from their mocks and exams, 8 questions each. A weak point is finished at 75%. Tap a student to see the skills and send a message.</div>
+      <div class="admin-actions"><button type="button" class="btn btn-primary" id="waGroup">📋 Message for the class group</button><button type="button" class="btn btn-ghost" id="waRefresh">Refresh</button></div>
+      <div id="waBody"></div>
     </div>
 
     <div class="admin-panel" id="strikesPanel">
@@ -34278,7 +34285,7 @@ function scWire(){
     if(!dash || !tabsBox) return;
     const GROUPS = [
       ['Home', ['adminOverviewPanel']],
-      ['Students', ['studentsPanel','homeworkPanel','mocksPanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
+      ['Students', ['studentsPanel','homeworkPanel','weeklyPanel','mocksPanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
       ['Teaching', ['examsPanel','skillsPanel','plansPanel','sessionsPanel','spdfPanel','booksPanel','coursesPanel','questionAnalyticsPanel']],
       ['Parents & messages', ['waInboxPanel','aiReportsPanel','announcementsPanel','zoomChatPanel']],
       ['Money', ['paymentsPanel','financialPanel']],
@@ -35524,7 +35531,7 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
   });
   const BLUE = '#4c6fff', TEAL = '#0e9f9a', ORANGE = '#f0762b', GREEN = '#12a150', PURPLE = '#a24cf0', PINK = '#d6409f', RED = '#e5484d', GREY = '#5b6b8c';
   const GC = { Home: BLUE, Students: BLUE, Teaching: TEAL, 'Parents & messages': ORANGE, Money: GREEN, Team: PURPLE, Website: PINK, More: GREY };
-  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', mocksPanel:'exam', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
+  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', weeklyPanel:'aim', mocksPanel:'exam', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
     examsPanel:'exam', skillsPanel:'skill', plansPanel:'plan', sessionsPanel:'plan', spdfPanel:'pdf', booksPanel:'book', coursesPanel:'cap', questionAnalyticsPanel:'graph', waInboxPanel:'inbox', aiReportsPanel:'spark', announcementsPanel:'horn', zoomChatPanel:'zoom',
     paymentsPanel:'pay', financialPanel:'coins', assistantAcctsPanel:'users', assistantActivityPanel:'bars', qualityPanel:'medal', showcasePanel:'rec', ideasPanel:'bulb' };
   const shown = b => b && b.style.display !== 'none' && !b.hidden;
@@ -36517,7 +36524,11 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
 
   let now = null, sets = {};
   async function load(){
-    const me = N(currentStudent.username), [att, hw, exams, skills] = await Promise.all([fetchMyAttemptsIndex(), fetchMyHomeworkIndex(), fetchExamsIndex(), fetchSkillsIndex()]);
+    const [att, hw, exams, skills] = await Promise.all([fetchMyAttemptsIndex(), fetchMyHomeworkIndex(), fetchExamsIndex(), fetchSkillsIndex()]);
+    return build(currentStudent.username, currentStudent.course, att, hw, exams, skills);
+  }
+  function build(user, course, att, hw, exams, skills){
+    const me = N(user);
     const titles = new Set(exams.map(x => N(x.title)));
     // First finished try of every mock and past exam, done from Exams or as homework. Empty papers say nothing.
     const papers = [], other = [], first = new Set();
@@ -36527,7 +36538,7 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
     papers.sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
     const once = papers.filter(p => !first.has(N(p.t)) && first.add(N(p.t)));
     sets = {};
-    skills.filter(k => { const c = getSkillCourses(k); return !c.length || c.includes(currentStudent.course); }).forEach(k => { const o = sets[N(k.skill)] = sets[N(k.skill)] || { ids: [], n: 0, name: k.skill, rec: null }; o.ids.push(k.id); o.n += k.questionCount || 0; o.rec = o.rec || k.recordingUrl; });
+    skills.filter(k => { const c = getSkillCourses(k); return !c.length || c.includes(course); }).forEach(k => { const o = sets[N(k.skill)] = sets[N(k.skill)] || { ids: [], n: 0, name: k.skill, rec: null }; o.ids.push(k.id); o.n += k.questionCount || 0; o.rec = o.rec || k.recordingUrl; });
     const weekly = att.filter(a => a.source === 'weekly' && N(a.username) === me && a.sourceId).map(a => ({ week: String(a.sourceId).split('|')[0], l: String(a.sourceId).split('|').slice(1).join('|'), pct: a.pct, ts: a.ts }));
     return { papers: once, other, weekly };
   }
@@ -36583,6 +36594,7 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
       ${s.past.length ? `<div class="wk-past"><h4>Your last weeks</h4>${s.past.map(p => `<div><span>Week of ${p.st.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</span><u><i style="width:${p.ok / p.n * 100}%"></i></u><b>${p.ok} of ${p.n}</b></div>`).join('')}</div>` : ''}</div>`;
     fill(box);
   }
+  window.__weekly = { build, pick, status, weekStart, QUESTIONS, PASS };
   let run = 0;
   window.renderWeekly = async function(){
     if(!currentStudent) return; const me = ++run;
@@ -36644,6 +36656,89 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
   window.renderOverview = async function(...a){ const r = await ov.apply(this, a); if(currentStudent){ try{ await state(); strip(); clearTimeout(dayT); dayT = setTimeout(daily, 2500); }catch(e){ console.warn('weekly strip', e); } } return r; };
   const si = window.applySignedInState;
   window.applySignedInState = function(...a){ now = null; st.hidden = true; return si.apply(this, a); };
+})();
+</script>
+<!-- ============ ADMIN: WEEKLY PRACTICE (who fixed their weak points) ============ -->
+<style>
+.wa-s{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;max-width:220px;margin-top:8px}.wa-s i{height:8px;border-radius:9px;background:var(--panel-2)}.wa-s i.ok{background:#2fa46c}.wa-s i.try{background:#f5a524}
+.wa-k{display:grid;gap:0}.wa-k div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.wa-k div:last-child{border:0}.wa-k b{overflow-wrap:anywhere}.wa-k b::first-letter{text-transform:uppercase}.wa-k small{color:var(--muted);grid-column:1}.wa-k em{font-style:normal;font-weight:700;grid-row:1/3;grid-column:2;text-align:right;white-space:nowrap}
+.wa-b{margin-top:12px}.wa-m{position:fixed;inset:0;z-index:99999;background:rgba(6,10,18,.66);display:grid;place-items:center;padding:16px}.wa-m>div:first-child{width:min(560px,100%);max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:18px}
+.wa-m .wa-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;font-weight:700;font-size:1.08rem}.wa-m .wa-hd button{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);color:var(--text);font-size:1rem;cursor:pointer}
+.wa-m textarea{width:100%;box-sizing:border-box;height:min(310px,42dvh);border:1px solid var(--line);border-radius:14px;background:var(--panel-2);color:var(--text);padding:14px;font:500 1rem/1.65 inherit;font-family:inherit;resize:vertical}.wa-m .wa-ft{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.wa-m .wa-ft .btn{text-align:center;text-decoration:none;min-height:48px;padding:12px}
+</style>
+<script>
+(function(){
+  const W = window.__weekly, $ = i => document.getElementById(i), N = v => String(v || '').trim().toLowerCase(), SITE = 'https://mrmohamedibrahim.com', DAY = 864e5;
+  if(!W) return;
+  let rows = [], back = 0, view = 'all', course = '', open = null, run = 0, raw = null;
+  const startOf = () => { const s = W.weekStart(new Date()); s.setDate(s.getDate() - 7 * back); return s; };
+  async function load(fresh){
+    if(fresh){ invalidateDbCache('attempts'); invalidateDbCache('homework'); invalidateDbCache('students'); raw = null; }
+    if(!raw){
+      const [st, att, hw, ex, sk] = await Promise.all([fetchStudentsForCurrentAdmin(), fetchAttemptsIndex(), fetchHomeworkIndex(), fetchExamsIndex(), fetchSkillsIndex()]);
+      const by = l => { const m = {}; l.forEach(x => { const u = N(x.username); (m[u] = m[u] || []).push(x); }); return m; };
+      raw = { st: st.filter(s => s.status === 'approved'), att: by(att), hw: by(hw), ex, sk };
+    }
+    const start = startOf();
+    rows = raw.st.map(s => { const u = N(s.username), d = W.build(s.username, s.course, raw.att[u] || [], raw.hw[u] || [], raw.ex, raw.sk), list = W.status(d, start, W.pick(d, start).list); return { u: s.username, c: s.course || '', list, done: list.filter(x => x.done).length, tries: list.reduce((a, x) => a + x.tries, 0) }; })
+      .map(r => ({ ...r, s: !r.list.length ? 'none' : r.done === r.list.length ? 'done' : r.tries ? 'part' : 'zero' }));
+  }
+  const ORDER = { zero: 0, part: 1, done: 2, none: 3 }, LABEL = { zero: 'Not started', part: 'Started', done: 'Finished', none: 'No weak points yet' }, COLOR = { zero: '#e5484d', part: '#f5a524', done: '#2fa46c', none: 'var(--muted)' };
+  const mine = () => rows.filter(r => !course || r.c === course);
+  function draw(){
+    const box = $('waBody'), all = mine(), n = k => all.filter(r => r.s === k).length, cs = [...new Set(rows.map(r => r.c))].filter(Boolean).sort(), st = startOf(), end = new Date(st.getTime() + 6 * DAY + 36e5 * 3);
+    const f = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), hasLast = startOf().getTime() > new Date('2026-12-26T12:00:00').getTime() || back;
+    let h = `<div class="mk-ch"><button type="button" data-w="0" class="${back ? '' : 'on'}">This week</button>${hasLast ? `<button type="button" data-w="1" class="${back ? 'on' : ''}">Last week</button>` : ''}<span class="mk-s" style="align-self:center;margin:0 0 0 6px">Saturday ${f(st)} to Friday ${f(end)}</span></div>`;
+    if(cs.length > 1) h += `<div class="mk-ch"><button type="button" data-c="" class="${course ? '' : 'on'}">All courses</button>${cs.map(c => `<button type="button" data-c="${esc(c)}" class="${course === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>`;
+    h += `<div class="mk-t">${['done', 'part', 'zero', 'none'].map(k => `<div><b style="color:${COLOR[k]}">${n(k)}</b><span>${LABEL[k]}</span></div>`).join('')}</div>`;
+    h += `<div class="mk-ch">${[['all', 'All'], ['zero', 'Not started'], ['part', 'Started'], ['done', 'Finished']].map(v => `<button type="button" data-v="${v[0]}" class="${view === v[0] ? 'on' : ''}">${v[1]} (${v[0] === 'all' ? all.length : n(v[0])})</button>`).join('')}</div>`;
+    const l = all.filter(r => view === 'all' || r.s === view).sort((a, b) => ORDER[a.s] - ORDER[b.s] || a.done - b.done || a.u.localeCompare(b.u));
+    h += l.length ? l.map(r => `<div class="mk-r"><button type="button" class="mk-h" data-k="${esc(r.u)}" aria-expanded="${open === r.u}"><u style="${r.s === 'done' ? 'background:rgba(47,164,108,.2)' : ''}">${r.list.length ? `${r.done}/${r.list.length}` : '–'}</u><span><b>${esc(r.u)}</b><small>${esc(r.c)}</small>${r.list.length ? `<div class="wa-s" aria-hidden="true">${r.list.map(x => `<i class="${x.done ? 'ok' : x.tries ? 'try' : ''}"></i>`).join('')}</div>` : ''}</span><em style="font-size:.88rem;color:${COLOR[r.s]}">${LABEL[r.s]}</em></button>
+      ${open === r.u ? `<div class="mk-b">${r.list.length ? `<div class="wa-k">${r.list.map(x => { const was = Math.round(x.ok / x.n * 100); return `<div><b>${esc(x.name)}</b><small>${x.hw ? 'Homework' : 'Mocks and exams'}: ${x.ok} of ${x.n} right${x.tries ? `. Tried ${x.tries} time${x.tries > 1 ? 's' : ''}` : ''}</small><em style="color:${x.done ? '#2fa46c' : x.tries ? '#f5a524' : 'var(--muted)'}">${was}%${x.best != null ? ` → ${x.best}%${x.done ? ' ✓' : ''}` : '<br><span style="font-weight:500;font-size:.8rem">not tried</span>'}</em></div>`; }).join('')}</div><button type="button" class="btn btn-ghost wa-b" data-msg="${esc(r.u)}">📋 WhatsApp message for ${esc(r.u)}</button>` : '<p class="mk-s" style="margin:0">This student has no mock, exam or homework with weak skills yet.</p>'}</div>` : ''}</div>`).join('') : '<div class="mk-e">No students here.</div>';
+    box.innerHTML = h;
+  }
+  async function render(fresh){
+    const me = ++run; if(!rows.length || fresh) $('waBody').innerHTML = '<div class="mk-e">Loading…</div>';
+    try{ await load(fresh); if(me === run) draw(); }catch(e){ console.warn('weekly admin', e); if(me === run) $('waBody').innerHTML = '<div class="mk-e">Could not load the results. Check your internet and press Refresh.</div>'; }
+  }
+  // Ready WhatsApp messages: the class group, or one student's own group.
+  const sortN = l => l.slice().sort((a, b) => a.localeCompare(b));
+  function classText(ar){
+    const a = mine().filter(r => r.list.length), d = sortN(a.filter(r => r.s === 'done').map(r => r.u)), w = a.filter(r => r.s !== 'done').sort((x, y) => y.done - x.done || x.u.localeCompare(y.u));
+    if(ar) return ['السلام عليكم يا شباب', 'دي متابعة الـ Weekly Practice الأسبوع ده 💪', ...(d.length ? ['', '*خلصوا كله، برافو عليهم:*', ...d.map(u => '✅ ' + u)] : []), ...(w.length ? ['', '*لسه عليهم:*', ...w.map(r => `- ${r.u} (${r.done} من ${r.list.length})`), '', `كل نقطة ${W.QUESTIONS} مسائل بس، ولازم ${W.PASS}% علشان تتحسب. آخر معاد يوم الجمعة.`] : []), '', SITE].join('\n');
+    return ['Hi everyone,', 'Here is this week\'s Weekly Practice 💪', ...(d.length ? ['', '*Finished, well done:*', ...d.map(u => '✅ ' + u)] : []), ...(w.length ? ['', '*Still to finish:*', ...w.map(r => `- ${r.u} (${r.done} of ${r.list.length})`), '', `Each weak point is only ${W.QUESTIONS} questions, and you need ${W.PASS}% to finish it. The last day is Friday.`] : []), '', SITE].join('\n');
+  }
+  function oneText(r, ar){
+    const left = r.list.filter(x => !x.done), ok = r.list.filter(x => x.done), was = x => Math.round(x.ok / x.n * 100);
+    if(ar) return ['السلام عليكم', `متابعة الـ Weekly Practice: ${r.u}`, '', `اللي خلص الأسبوع ده: ${r.done} من ${r.list.length} نقط ضعف.`, ...(ok.length ? ['', '*التحسن:*', ...ok.map(x => `✅ ${x.name}: من ${was(x)}% لـ ${x.best}%`)] : []), ...(left.length ? ['', '*لسه محتاجين تدريب على:*', ...left.map(x => `- ${x.name} (${x.best != null ? 'آخر مستوى ' + x.best : 'في الامتحانات ' + was(x)}%)`), '', `كل نقطة ${W.QUESTIONS} مسائل بس، ومحتاجين نخلصهم قبل يوم الجمعة.`, 'أي مسألة تقف ابعتوها هنا والمساعد هيشرحها.'] : ['', 'برافو، نكمل كده كل أسبوع.']), '', SITE].join('\n');
+    return [`Weekly Practice: ${r.u}`, '', `Finished ${r.done} of ${r.list.length} weak points this week.`, ...(ok.length ? ['', '*Improved in:*', ...ok.map(x => `✅ ${x.name}: from ${was(x)}% to ${x.best}%`)] : []), ...(left.length ? ['', '*Still needs practice on:*', ...left.map(x => `- ${x.name} (${x.best != null ? 'best ' + x.best : 'in exams ' + was(x)}%)`), '', `Each one is only ${W.QUESTIONS} questions. Please finish them by Friday.`, 'If a question is hard, send it here and the assistant will explain it.'] : ['', 'Well done, keep going every week.']), '', SITE].join('\n');
+  }
+  function message(u){
+    const r = u && rows.find(x => x.u === u); let ar = true; try{ ar = localStorage.getItem('mi-strike-lang') !== 'en'; }catch(e){}
+    const o = document.createElement('div'); o.className = 'wa-m'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'WhatsApp message');
+    o.innerHTML = `<div><div class="wa-hd"><span>${r ? `Message for ${esc(r.u)}’s group` : `Message for the class group${course ? ': ' + esc(course) : ''}`}</span><button type="button" data-m="x" aria-label="Close">✕</button></div><div class="mk-ch"><button type="button" data-l="ar">عربي</button><button type="button" data-l="en">English</button></div>
+      <textarea aria-label="Message text"></textarea><p class="mk-s" style="margin:8px 0 0">You can change the words before you copy.</p><div class="wa-ft"><button type="button" class="btn btn-primary" data-m="copy">Copy message</button><a class="btn btn-ghost" target="_blank" rel="noopener" data-m="wa">Open in WhatsApp</a></div></div>`;
+    const t = o.querySelector('textarea'), cp = o.querySelector('[data-m=copy]');
+    const fill = () => { t.value = r ? oneText(r, ar) : classText(ar); t.dir = ar ? 'rtl' : 'ltr'; cp.textContent = 'Copy message'; o.querySelectorAll('[data-l]').forEach(b => b.classList.toggle('on', (b.dataset.l === 'ar') === ar)); };
+    o.addEventListener('click', async e => {
+      const b = e.target.closest('button,a'); if(e.target === o || (b && b.dataset.m === 'x')) return o.remove(); if(!b) return;
+      if(b.dataset.l){ ar = b.dataset.l === 'ar'; try{ localStorage.setItem('mi-strike-lang', b.dataset.l); }catch(x){} return fill(); }
+      if(b.dataset.m === 'wa'){ b.href = 'https://wa.me/?text=' + encodeURIComponent(t.value); return; }
+      let ok = false; try{ await navigator.clipboard.writeText(t.value); ok = true; }catch(x){ t.focus(); t.select(); try{ ok = document.execCommand('copy'); }catch(y){} }
+      cp.textContent = ok ? 'Copied ✅' : 'Press and hold the text to copy';
+    });
+    t.addEventListener('input', () => { cp.textContent = 'Copy message'; }); fill(); document.body.appendChild(o);
+  }
+  $('waBody').addEventListener('click', e => {
+    const b = e.target.closest('button'); if(!b) return; const d = b.dataset;
+    if(d.msg) return message(d.msg);
+    if(d.w !== undefined){ back = +d.w; open = null; return render(); }
+    if(d.c !== undefined){ course = d.c; open = null; } else if(d.v){ view = d.v; open = null; } else if(d.k !== undefined) open = open === d.k ? null : d.k; else return;
+    draw();
+  });
+  $('waGroup').addEventListener('click', () => { if(rows.length) message(); });
+  $('waRefresh').addEventListener('click', () => render(true));
+  document.querySelector('.admin-tab[data-tab="weeklyPanel"]').addEventListener('click', () => { raw = null; render(); });
 })();
 </script>
 </body>
