@@ -3254,31 +3254,7 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
     font-size:0.82rem;
   }
 
-  /* ---------- study planner ---------- */
-  .planner-insights{
-    background:var(--panel); border:1px solid var(--line); border-radius:14px;
-    padding:20px 22px; margin-bottom:8px; line-height:1.7; font-size:0.92rem;
-  }
-  .planner-insights strong{color:var(--signal);}
-  .planner-schedule{
-    display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));
-    gap:12px; margin-bottom:8px;
-  }
-  .planner-day-card{
-    background:var(--panel); border:1px solid var(--line); border-radius:12px;
-    padding:14px 16px; display:flex; flex-direction:column; gap:8px;
-  }
-  .planner-day-card.today{border-color:var(--signal); background:rgba(var(--accent-rgb),0.07);}
-  .planner-day-name{
-    font-family:'Space Grotesk',sans-serif; font-size:0.82rem; color:var(--muted);
-    text-transform:uppercase; letter-spacing:0.03em;
-  }
-  .planner-day-card.today .planner-day-name{color:var(--signal);}
-  .planner-day-icon{font-size:1.3rem;}
-  .planner-day-task{font-size:0.85rem; line-height:1.4;}
-  .planner-day-meta{font-size:0.72rem; color:var(--muted);}
-  .planner-actions{display:flex; flex-wrap:wrap; gap:10px;}
-  .planner-actions .btn{padding:10px 18px; font-size:0.85rem;}
+
 
   /* ---------- AI tutor (student modal) ---------- */
   #aiHelpModal{ z-index:520; }
@@ -4742,13 +4718,13 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
           <button class="dash-tab-btn active" data-dashtab="tabOverview">📊 Overview</button>
           <button class="dash-tab-btn" data-dashtab="tabSkills">🧠 Skills</button>
           <button class="dash-tab-btn" data-dashtab="tabHw">📘 HW</button>
+          <button class="dash-tab-btn" data-dashtab="tabWeekly">💪 Weekly Practice</button>
           <button class="dash-tab-btn" data-dashtab="tabLeaderboard">🏆 Leaderboard</button>
           <button class="dash-tab-btn" data-dashtab="tabExams">📝 Exams</button>
           <button class="dash-tab-btn" data-dashtab="tabMocks">🏅 Mock Results</button>
           <button class="dash-tab-btn" data-dashtab="tabMistakes">🧾 Mistake History</button>
           <button class="dash-tab-btn" data-dashtab="tabAssistantChat" id="assistantChatTabBtn">💬 My Assistant Chat<span id="assistantChatNotifBadge" style="display:none;"></span></button>
           <button class="dash-tab-btn" data-dashtab="tabGraph">📈 Graphing Tool</button>
-          <button class="dash-tab-btn" data-dashtab="tabPlanner">🧠 Study Planner</button>
           <button class="dash-tab-btn" data-dashtab="tabRecordings">🎬 Recordings</button>
           <button class="dash-tab-btn" data-dashtab="tabSessionPdfs">📄 Session PDFs</button>
           <button class="dash-tab-btn" data-dashtab="tabZoomChat">💬 Zoom Chatting</button>
@@ -4958,23 +4934,7 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
           <div id="graphError" class="graph-error" style="display:none;"></div>
         </div>
 
-        <div class="dash-tab-panel" id="tabPlanner">
-          <div class="hw-section-title" style="margin-top:0;">🎯 Your Coach</div>
-          <div id="plannerInsights" class="planner-insights">
-            <div class="admin-empty">Loading…</div>
-          </div>
-
-          <div class="hw-section-title-row">
-            <div class="hw-section-title" style="margin:0;">This week's plan</div>
-            <button class="btn btn-ghost" id="regeneratePlanBtn" style="padding:7px 14px;font-size:0.78rem;">🔄 Regenerate</button>
-          </div>
-          <div id="plannerSchedule" class="planner-schedule">
-            <div class="admin-empty">Loading…</div>
-          </div>
-
-          <div class="hw-section-title">Quick actions</div>
-          <div class="planner-actions" id="plannerActions"></div>
-        </div>
+        <div class="dash-tab-panel" id="tabWeekly"><div id="wkBody"><div class="admin-empty">Loading…</div></div></div>
 
         <div class="dash-tab-panel" id="tabRecordings">
           <div class="hw-section-title" style="margin-top:0;">🎬 Session recordings</div>
@@ -12081,7 +12041,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
           correctAnswer: q.correct,
           correct: answers[i] === q.correct
         }));
-        const retakeDeadline = hasMistakes ? new Date(Date.now() + 24*60*60*1000).toISOString() : null;
+        const retakeDeadline = hasMistakes && !exam.weekly ? new Date(Date.now() + 24*60*60*1000).toISOString() : null;
 
         // Pre-queue every mistake to localStorage BEFORE attempting to save
         // any of them — this write is synchronous and effectively instant,
@@ -12104,12 +12064,12 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         const attemptRecord = {
           username: currentStudent.username, examTitle: exam.title,
           correct: correctCount, total: exam.questions.length, pct, results: reviewResults,
-          retakeRequired: hasMistakes, retakeDeadline,
+          retakeRequired: hasMistakes && !exam.weekly, retakeDeadline,
           retakeDayKey: exam.retakeDayKey || null,
           // What this attempt belongs to, so a skill or exam card can list
           // exactly its own attempts (titles alone can clash).
-          source: (practice || exam.skillId) ? 'skill' : (exam.id ? 'exam' : 'other'),
-          sourceId: practice ? practice.skillId : (exam.skillId || exam.id || null),
+          source: exam.weekly ? 'weekly' : (practice || exam.skillId) ? 'skill' : (exam.id ? 'exam' : 'other'),
+          sourceId: exam.weekly ? exam.weekly.key : practice ? practice.skillId : (exam.skillId || exam.id || null),
           skipped: practice ? practiceLeftBehind : 0
         };
         let attemptResult, mistakeResults;
@@ -12128,7 +12088,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         if(!saveSucceeded) queueSubmission({ type:'attempt', id: `${exam.title}|${Date.now()}`, data: attemptRecord });
         const succeededEntries = mistakeEntries.filter((entry, i) => mistakeResults[i] !== false);
         removeFromMistakeQueue(succeededEntries); // only the ones actually confirmed saved — anything that failed (or never got a chance to run) stays queued
-        if(hasMistakes && succeededEntries.length > 0){
+        if(hasMistakes && !exam.weekly && succeededEntries.length > 0){
           createRetakeHomework(currentStudent.username, exam.title, succeededEntries).catch(err => console.error('Could not create retake homework:', err));
         }
         failedMistakeEntries = mistakeEntries.filter((entry, i) => mistakeResults[i] === false);
@@ -12159,7 +12119,9 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       const message = resultMessage(pct, board.wrong + board.skip);
       const feedback = `<div class="result-feedback ${message.cls}">${message.text}</div>`;
 
-      const reviewHtml = board.html + ((hasMistakes && currentStudent)
+      const reviewHtml = board.html + (exam.weekly
+        ? `<div class="retake-notice">${pct >= exam.weekly.pass ? '✅ This weak point is done for this week.' : `You need ${exam.weekly.pass}% to finish this weak point. Look at your mistakes, then try again with other questions.`}</div>`
+        : (hasMistakes && currentStudent)
         ? `<div class="retake-notice">You must retake this within 24 hours. It'll show up on your dashboard until you do.</div>`
         : '');
 
@@ -12173,7 +12135,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         : '';
 
       const sticker = getScoreSticker(pct);
-      const estScoreHtml = (currentStudent && isEstCourse(currentStudent.course))
+      const estScoreHtml = (currentStudent && !exam.weekly && isEstCourse(currentStudent.course))
         ? `<div class="est-score-badge">Expected EST score: <strong>${pctToEstScore(pct)}</strong> / 800</div>`
         : '';
 
@@ -12287,7 +12249,8 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
         if(currentStudent){ renderWeakPoints(); renderMistakeHistory(); renderOverview(); invalidateDbCache('competitions'); renderStudentCompetitionSection(); }
         // Practice moved the count on — show the card as it is now, not as
         // it was when they opened it.
-        if(practice || exam.skillId) renderStudentSkills();
+        if(exam.weekly) window.renderWeekly && window.renderWeekly();
+        else if(practice || exam.skillId) renderStudentSkills();
         // …and the exam card's "My attempts" count picks up this one.
         else if(exam.id && currentStudent) renderPublicExams();
       });
@@ -19393,7 +19356,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       </div>
     `;
 
-    el.innerHTML = weeklyCard + weak.map(([lesson, s])=>{
+    el.innerHTML = weak.map(([lesson, s])=>{
       const remaining = s.missed - s.mastered;
       return `
         <div class="wp-card" data-lesson="${esc(lesson)}">
@@ -20166,216 +20129,6 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
   }
 
 
-  /* ---------------- STUDY PLANNER: data-driven schedule + insights ----------------
-     Not a real AI model — a static site with no backend can't safely call one
-     (the API key would sit exposed in the page for anyone to take). Instead
-     this builds a genuinely personalized plan from the student's own real
-     data: topic mastery, pending retakes, and recent activity. */
-
-  function esc_planner_safe(s){ return esc(s); } // alias kept for readability below
-
-  function generatePlannerInsightHtml(lessonStats, pendingRetakes, streak, daysSinceActivity, progressNote){
-    const sortedLessons = Object.entries(lessonStats)
-      .filter(([,s]) => s.total >= 2)
-      .map(([lesson, s]) => ({ lesson, pct: Math.round((s.weightedCorrect / s.weightedTotal) * 100) }))
-      .sort((a,b)=> b.pct - a.pct);
-
-    const parts = [];
-    if(sortedLessons.length === 0){
-      parts.push("Let's get started — try a few skills or exams, and I'll build you a real game plan based on how you do.");
-    } else {
-      const strongest = sortedLessons[0];
-      const weakest = sortedLessons[sortedLessons.length - 1];
-      parts.push(`You're doing well in <strong>${esc(strongest.lesson)}</strong> right now (${strongest.pct}%) — nice work`);
-      parts.push(weakest.lesson !== strongest.lesson
-        ? `. Let's put our energy into <strong>${esc(weakest.lesson)}</strong> next (${weakest.pct}%) — that's where the biggest gains are waiting for you.`
-        : `.`);
-    }
-    if(progressNote){
-      parts.push(` ${progressNote}`);
-    }
-    if(pendingRetakes > 0){
-      parts.push(` One thing first — you've got <strong>${pendingRetakes} pending retake${pendingRetakes===1?'':'s'}</strong> waiting. Let's clear those before anything else.`);
-    }
-    if(streak >= 3){
-      parts.push(` And you're on a <strong>${streak}-homework streak</strong> — that kind of consistency is exactly what moves the needle. 🔥`);
-    } else if(daysSinceActivity != null && daysSinceActivity >= 3){
-      parts.push(` It's been <strong>${daysSinceActivity} day${daysSinceActivity===1?'':'s'}</strong> since we last practiced together — good time to jump back in.`);
-    } else if(daysSinceActivity == null){
-      parts.push(` Once you finish your first homework or practice set, I'll have a lot more to work with.`);
-    }
-    return `<p>${parts.join('')}</p>`;
-  }
-
-  function generateWeeklyPlan(lessonStats, pendingRetakes){
-    const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-    const todayIndex = new Date().getDay();
-
-    const weakLessons = Object.entries(lessonStats)
-      .filter(([,s]) => s.total >= 2)
-      .map(([lesson, s]) => ({ lesson, pct: Math.round((s.weightedCorrect / s.weightedTotal) * 100) }))
-      .sort((a,b)=> a.pct - b.pct)
-      .slice(0, 3); // focus on the 3 weakest — rotate through them across the week
-
-    const brandNew = Object.keys(lessonStats).length === 0;
-    const plan = [];
-
-    for(let i = 0; i < 7; i++){
-      const dayIndex = (todayIndex + i) % 7;
-      const isToday = i === 0;
-      const isLastDay = i === 6;
-      let icon, task, meta;
-
-      if(isToday && pendingRetakes > 0){
-        icon = '🔥';
-        task = `Clear your ${pendingRetakes} pending retake${pendingRetakes===1?'':'s'}`;
-        meta = 'Priority — do this first';
-      } else if(isLastDay && !brandNew){
-        icon = '🌙';
-        task = 'Light review or rest — you earned it';
-        meta = 'Recovery day';
-      } else if(brandNew){
-        icon = '🚀';
-        task = i % 2 === 0 ? 'Try a skill set to see where you stand' : 'Take a practice exam';
-        meta = 'Getting started';
-      } else if(weakLessons.length > 0){
-        const pick = weakLessons[i % weakLessons.length];
-        icon = '📚';
-        task = `Practice ${pick.lesson} (currently ${pick.pct}%)`;
-        meta = pick.pct < 50 ? 'High priority' : 'Keep building';
-      } else {
-        icon = '✨';
-        task = 'Light review — revisit a skill you know well';
-        meta = 'Maintain your strengths';
-      }
-
-      plan.push({ dayName: dayNames[dayIndex], icon, task, meta, isToday });
-    }
-    return plan;
-  }
-
-  async function renderStudyPlanner(){
-    if(!currentStudent) return;
-    const insightsWrap = document.getElementById('plannerInsights');
-    const scheduleWrap = document.getElementById('plannerSchedule');
-    const actionsWrap = document.getElementById('plannerActions');
-    insightsWrap.innerHTML = '<div class="admin-empty">Loading…</div>';
-    scheduleWrap.innerHTML = '<div class="admin-empty">Loading…</div>';
-
-    const { myHw, myAttempts } = await getMyRetakeSignals();
-
-    // Recency-weighted lesson stats: a mistake from 2 months ago shouldn't
-    // drag down "weakest topic" the same as one from yesterday if the
-    // student has since improved. Recent work (within 14 days) counts
-    // fully; older work fades out gradually, so the plan reflects current
-    // ability, not lifetime average.
-    const lessonStats = {};
-    function weightForAge(ts){
-      if(!ts) return 0.4;
-      const daysAgo = (Date.now() - new Date(ts).getTime()) / (1000*60*60*24);
-      if(daysAgo <= 14) return 1.0;
-      if(daysAgo <= 30) return 0.6;
-      return 0.3;
-    }
-    function tally(items, dateField){
-      items.forEach(item=>{
-        if(!Array.isArray(item.results)) return;
-        const ts = item[dateField] || item.ts;
-        const weight = weightForAge(ts);
-        item.results.forEach(r=>{
-          const lesson = (r.lesson || 'General').trim();
-          if(!lessonStats[lesson]) lessonStats[lesson] = { correct:0, total:0, weightedCorrect:0, weightedTotal:0 };
-          lessonStats[lesson].total++;
-          lessonStats[lesson].weightedTotal += weight;
-          if(r.correct){
-            lessonStats[lesson].correct++;
-            lessonStats[lesson].weightedCorrect += weight;
-          }
-        });
-      });
-    }
-    tally(myHw, 'submittedAt');
-    tally(myAttempts, 'ts');
-
-    const myLaterCorrectForPlanner = [];
-    [...myHw.filter(h => h.status === 'completed'), ...myAttempts].forEach(item=>{
-      if(!Array.isArray(item.results)) return;
-      const ts = item.submittedAt || item.ts;
-      if(!ts) return;
-      item.results.forEach(r=>{ if(r.correct) myLaterCorrectForPlanner.push({ lesson: (r.lesson || 'General').trim().toLowerCase(), text: (r.text || '').trim().toLowerCase(), ts }); });
-    });
-    const pendingRetakes = await countTrueResolvedPendingRetakes(currentStudent.username, myHw, myAttempts, myLaterCorrectForPlanner);
-    const streak = await getStreakCount();
-
-    const allDates = [...myHw.map(h => h.submittedAt), ...myAttempts.map(a => a.ts)]
-      .filter(Boolean).map(d => new Date(d));
-    const daysSinceActivity = allDates.length > 0
-      ? Math.floor((new Date() - new Date(Math.max(...allDates))) / (1000*60*60*24))
-      : null;
-
-    // Progress tracking: compare today's weakest topic against whatever was
-    // recorded the last time this student opened the planner, so it can
-    // actually say "you improved" instead of only ever describing the
-    // present moment. Stored locally per student/device — this is a
-    // motivational nudge, not graded data, so it doesn't need a database record.
-    let progressNote = '';
-    const currentSorted = Object.entries(lessonStats)
-      .filter(([,s]) => s.total >= 2)
-      .map(([lesson, s]) => ({ lesson, pct: Math.round((s.weightedCorrect / s.weightedTotal) * 100) }))
-      .sort((a,b)=> a.pct - b.pct);
-    if(currentSorted.length > 0){
-      try{
-        const snapKey = `plannerSnapshot_${currentStudent.username.trim().toLowerCase()}`;
-        const raw = localStorage.getItem(snapKey);
-        const prev = raw ? JSON.parse(raw) : null;
-        if(prev && prev.lesson){
-          const sameNow = currentSorted.find(l => l.lesson === prev.lesson);
-          if(sameNow){
-            const delta = sameNow.pct - prev.pct;
-            if(delta >= 8){
-              progressNote = `Since last time, you've gone from ${prev.pct}% to ${sameNow.pct}% in <strong>${esc(prev.lesson)}</strong> — that's real progress, keep it up! 🎉`;
-            } else if(delta <= -8){
-              progressNote = `Your <strong>${esc(prev.lesson)}</strong> score dipped a bit since last time (${prev.pct}% → ${sameNow.pct}%) — nothing to worry about, let's just get some more reps in.`;
-            }
-          }
-        }
-        localStorage.setItem(snapKey, JSON.stringify({ lesson: currentSorted[0].lesson, pct: currentSorted[0].pct, ts: new Date().toISOString() }));
-      }catch(err){ /* localStorage unavailable — just skip the progress note, not critical */ }
-    }
-
-    insightsWrap.innerHTML = generatePlannerInsightHtml(lessonStats, pendingRetakes, streak, daysSinceActivity, progressNote);
-
-    const plan = generateWeeklyPlan(lessonStats, pendingRetakes);
-    scheduleWrap.innerHTML = plan.map(d => `
-      <div class="planner-day-card ${d.isToday ? 'today' : ''}">
-        <div class="planner-day-name">${d.isToday ? 'Today' : esc(d.dayName)}</div>
-        <div class="planner-day-icon">${d.icon}</div>
-        <div class="planner-day-task">${esc(d.task)}</div>
-        <div class="planner-day-meta">${esc(d.meta)}</div>
-      </div>
-    `).join('');
-
-    const sortedLessons = Object.entries(lessonStats)
-      .filter(([,s]) => s.total >= 2)
-      .map(([lesson, s]) => ({ lesson, pct: Math.round((s.weightedCorrect / s.weightedTotal) * 100) }))
-      .sort((a,b)=> a.pct - b.pct);
-    const weakest = sortedLessons[0];
-
-    const actions = [];
-    if(pendingRetakes > 0) actions.push({ label: `📋 Clear ${pendingRetakes} pending retake${pendingRetakes===1?'':'s'}`, tab: 'tabMistakes' });
-    if(weakest) actions.push({ label: `📚 Practice ${weakest.lesson} (weakest)`, tab: 'tabSkills' });
-    actions.push({ label: '📊 View full analysis', tab: 'tabOverview' });
-    actions.push({ label: '📝 Check homework', tab: 'tabHw' });
-
-    actionsWrap.innerHTML = actions.map(a => `<button class="btn btn-ghost planner-action-btn" data-tab="${a.tab}">${esc(a.label)}</button>`).join('');
-    actionsWrap.querySelectorAll('.planner-action-btn').forEach(btn=>{
-      btn.addEventListener('click', ()=>{
-        const tabBtn = document.querySelector(`.dash-tab-btn[data-dashtab="${btn.dataset.tab}"]`);
-        if(tabBtn) tabBtn.click();
-      });
-    });
-  }
-
   /* ---------------- MATH CHAMPIONS LEAGUE (student view) ---------------- */
   // Finds every competition this student is actually part of (searches
   // every group across every competition for their username), and hides
@@ -20584,13 +20337,6 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     });
   }
 
-  document.getElementById('regeneratePlanBtn').addEventListener('click', async ()=>{
-    const btn = document.getElementById('regeneratePlanBtn');
-    btn.disabled = true; btn.textContent = 'Regenerating…';
-    invalidateDbCache('homework'); invalidateDbCache('attempts');
-    await renderStudyPlanner();
-    btn.disabled = false; btn.textContent = '🔄 Regenerate';
-  });
 
   async function renderOverview(){
     if(!currentStudent) return;
@@ -22432,7 +22178,6 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       if(btn.dataset.dashtab === 'tabZoomChat' && typeof renderZoomChatting === 'function') renderZoomChatting();
       if(btn.dataset.dashtab === 'tabAssistantChat') renderAssistantChatList();
       if(btn.dataset.dashtab === 'tabGraph' && typeof drawGraph === 'function') drawGraph();
-      if(btn.dataset.dashtab === 'tabPlanner') renderStudyPlanner();
       if(btn.dataset.dashtab === 'tabCompetition'){ invalidateDbCache('competitions'); renderStudentCompetitionSection(); }
       if(btn.dataset.dashtab === 'tabOverview') renderOverview();
     });
@@ -32739,7 +32484,7 @@ function scWire(){
     const nav = aside && aside.querySelector('.dash-sidebar-nav');
     if(!nav) return;
     const COLORS = { tabOverview:'#5b7cff', tabSkills:'#a35bff', tabHw:'#3b9bff', tabLeaderboard:'#f5b324', tabExams:'#ff7a45', tabMocks:'#e2619f', tabMistakes:'#ff5b7f',
-      tabAssistantChat:'#22c58b', tabGraph:'#18b8d6', tabPlanner:'#8b6cff', tabRecordings:'#ff4d6d', tabSessionPdfs:'#ff8f3c', tabZoomChat:'#2d8cff',
+      tabAssistantChat:'#22c58b', tabGraph:'#18b8d6', tabWeekly:'#12a150', tabRecordings:'#ff4d6d', tabSessionPdfs:'#ff8f3c', tabZoomChat:'#2d8cff',
       tabWeakPoints:'#f0466e', tabPayments:'#1fb87a', tabCompetition:'#f2c230' };
     const btns = [...nav.querySelectorAll('.dash-tab-btn')];
 
@@ -32906,8 +32651,8 @@ function scWire(){
         html = `<span class="ic">📘</span><span class="tx"><span class="k">Next up</span><span class="t">${esc(h.title || 'Homework')}</span><span class="s">${open.length === 1 ? 'Your last homework left' : `${open.length} homeworks left — start with this one`}</span></span><span class="go">Start →</span>`;
         continueAction = ()=> openHw(h.id); btn.classList.remove('calm');
       } else {
-        html = `<span class="ic">🎉</span><span class="tx"><span class="k">All homework done</span><span class="t">${total ? 'Nothing left — great work!' : 'No homework yet'}</span><span class="s">Practise your weak points to keep improving</span></span><span class="go">Weak points →</span>`;
-        continueAction = ()=> goTab('tabWeakPoints'); btn.classList.add('calm');
+        html = `<span class="ic">🎉</span><span class="tx"><span class="k">All homework done</span><span class="t">${total ? 'Nothing left — great work!' : 'No homework yet'}</span><span class="s">Now practise this week's weak points</span></span><span class="go">Practise →</span>`;
+        continueAction = ()=> goTab('tabWeekly'); btn.classList.add('calm');
       }
       btn.innerHTML = html; btn.hidden = false;
 
@@ -32981,7 +32726,7 @@ function scWire(){
         const b = document.getElementById('ovContinue');
         if(b) b.disabled = false;
         if(b && b.dataset.hw) continueAction = ()=> openHw(b.dataset.hw);
-        else if(b && !b.hidden) continueAction = ()=> goTab('tabWeakPoints');
+        else if(b && !b.hidden) continueAction = ()=> goTab('tabWeekly');
       }catch(e){}
     }
     // Listen on the wrapper: the saved Overview replaces the button itself,
@@ -35459,9 +35204,9 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
     pay:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/>', star:'<path d="M12 3l3 6 6 1-4.500 4.300 1 6.200-5.500-3-5.500 3 1-6.200L3 10l6-1z"/>', ref:'<path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/>',
     sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5"/>', out:'<path d="M9 4H5v16h4M15 8l4 4-4 4M19 12H9"/>'
   };
-  const T = { tabOverview:['Home','home'], tabHw:['Homework','hw'], tabRecordings:['Recordings','rec'], tabExams:['Exams','exam'], tabSkills:['Skills','skill','#6d5dfc'], tabMocks:['Mock results','exam','#d6409f'], tabMistakes:['Mistakes','miss','#e5484d'],
+  const T = { tabOverview:['Home','home'], tabHw:['Homework','hw'], tabRecordings:['Recordings','rec'], tabExams:['Exams','exam'], tabSkills:['Skills','skill','#6d5dfc'], tabWeekly:['Weekly practice','aim','#12a150'], tabMocks:['Mock results','exam','#d6409f'], tabMistakes:['Mistakes','miss','#e5484d'],
     tabWeakPoints:['Weak points','aim','#f0762b'], tabSessionPdfs:['Session PDFs','pdf','#0ea5a4'], tabAssistantChat:['Assistant chat','chat','#2f80ed'], tabZoomChat:['Zoom chatting','zoom','#3b6ef6'],
-    tabLeaderboard:['Leaderboard','cup','#d99a00'], tabGraph:['Graphing tool','graph','#12a150'], tabPlanner:['Study planner','plan','#a24cf0'], tabPayments:['Payments','pay','#5b6b8c'], tabCompetition:['Champions League','star','#d6409f'] };
+    tabLeaderboard:['Leaderboard','cup','#d99a00'], tabGraph:['Graphing tool','graph','#12a150'], tabPayments:['Payments','pay','#5b6b8c'], tabCompetition:['Champions League','star','#d6409f'] };
   const main = ['tabOverview','tabHw','tabRecordings','tabExams'];
   const tile = k => `<div class="ap-ic" style="background:${T[k][2]}">${S(I[T[k][1]])}</div>`;
   const mk = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
@@ -36724,6 +36469,181 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
   };
   const clear = clearInProgress;
   clearInProgress = function(id){ try{ localStorage.removeItem(mark(id)); }catch(e){} return clear.apply(this, arguments); };
+})();
+</script>
+<!-- ============ STUDENT: WEEKLY PRACTICE ON WEAK POINTS (from mocks and exams) ============ -->
+<style>
+.wk *,.wk-day *{box-sizing:border-box}.wk button,.wk-day button{font-family:inherit}
+.wk-top{position:relative;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:center;border-radius:22px;padding:26px 28px;margin:0 0 18px;color:#fff;background:linear-gradient(120deg,var(--grad-a),var(--grad-b));box-shadow:0 12px 34px rgba(90,100,255,.26)}
+.wk-top::after{content:"";position:absolute;right:-70px;top:-90px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.1);pointer-events:none}
+.wk-top.all{background:linear-gradient(120deg,#12805a,#137ea0);box-shadow:0 12px 34px rgba(31,184,122,.25)}
+.wk-top h3{margin:0;font-size:clamp(1.35rem,2.6vw,1.85rem);line-height:1.15;text-wrap:balance}.wk-top p{margin:8px 0 0;font-size:.96rem;line-height:1.5}
+.wk-days{display:inline-block;margin:12px 0 0;background:#fff;color:#2b2f77;font-weight:700;font-size:.86rem;border-radius:999px;padding:7px 14px}
+.wk-ring{--p:0;position:relative;display:grid;place-items:center;border-radius:50%;flex-shrink:0;transition:--p 1.1s cubic-bezier(.3,.8,.3,1)}
+@property --p{syntax:"<number>";inherits:true;initial-value:0}
+.wk-ring::before{content:"";position:absolute;inset:var(--w,9px);border-radius:50%;background:var(--in)}.wk-ring b{position:relative;line-height:1;text-align:center}.wk-ring small{display:block;font-weight:600;font-size:.68rem;margin-top:3px}
+.wk-top .wk-ring{width:118px;height:118px;--w:11px;--in:color-mix(in srgb,var(--grad-a) 58%,#0b1030);background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.28) 0)}.wk-top.all .wk-ring{--in:#0f6a63}.wk-top .wk-ring b{font-size:1.9rem}
+.wk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.wk-c{--c:#5b7cff;position:relative;overflow:hidden;display:flex;flex-direction:column;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 18px 18px 22px;transition:transform .18s,border-color .18s,box-shadow .18s;animation:wkIn .45s calc(var(--i)*70ms) cubic-bezier(.2,.8,.3,1) backwards}
+.wk-c::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c)}.wk-c:hover{transform:translateY(-3px);border-color:var(--c);box-shadow:0 12px 28px rgba(0,0,0,.18)}
+@keyframes wkIn{from{opacity:0;transform:translateY(14px)}}
+.wk-c.first{grid-column:1/-1;border-color:var(--c);background:linear-gradient(110deg,color-mix(in srgb,var(--c) 16%,var(--panel)),var(--panel) 62%)}
+.wk-m{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.wk-c .wk-ring{width:80px;height:80px;--w:8px;--in:var(--panel);background:conic-gradient(var(--r) calc(var(--p)*1%),var(--panel-2) 0)}.wk-c .wk-ring b{font-size:1.18rem}.wk-c .wk-ring small{color:var(--muted)}
+.wk-c h4{margin:0 0 4px;font-size:1.14rem;line-height:1.25;overflow-wrap:anywhere}.wk-c h4::first-letter{text-transform:uppercase}.wk-c p{margin:0;color:var(--muted);font-size:.87rem;line-height:1.5}
+.wk-first{display:inline-block;font-weight:700;font-size:.78rem;color:var(--text);background:color-mix(in srgb,var(--c) 28%,var(--panel));border-radius:999px;padding:4px 11px;margin:0 0 8px}
+.wk-up{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px!important;font-weight:700;color:var(--text)!important}.wk-up span{border-radius:999px;padding:3px 10px;font-size:.82rem;background:var(--panel-2)}.wk-up .g{background:rgba(47,164,108,.2);color:var(--success)}.wk-up .o{background:rgba(245,165,36,.2)}
+.wk-a{display:flex;gap:10px;margin-top:auto}.wk-a .btn{flex:1;min-width:0;min-height:48px;padding:11px 14px;font-size:.92rem}.wk-err{color:var(--ember);font-size:.86rem}.wk-err:empty{display:none}
+.wk-c.first .wk-row1{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,auto);gap:22px;align-items:center}.wk-c.first .wk-ring{width:98px;height:98px}.wk-c.first .wk-ring b{font-size:1.4rem}.wk-c.first h4{font-size:1.4rem}.wk-c.first .wk-a{flex-direction:column;margin:0}
+.wk-c.ok{--c:#2fa46c}
+.wk-past{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin:18px 0 0}.wk-past h4{margin:0 0 6px;font-size:1.05rem}.wk-past div{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;gap:14px;align-items:center;padding:10px 0;font-size:.92rem}.wk-past div+div{border-top:1px solid var(--line)}.wk-past u{display:block;height:8px;border-radius:9px;background:var(--panel-2);overflow:hidden}.wk-past u i{display:block;height:100%;background:#2fa46c;border-radius:9px}
+.wk-ov{box-sizing:border-box;cursor:pointer;position:relative;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px 16px 22px;margin:0 0 22px;transition:transform .15s,border-color .15s}
+.wk-ov::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(var(--grad-a),var(--grad-b))}.wk-ov:hover{transform:translateY(-2px);border-color:var(--signal)}.wk-ov:focus-visible{outline:2px solid var(--signal);outline-offset:2px}.wk-ov[hidden]{display:none}
+.wk-ov .wk-ring{width:64px;height:64px;--w:7px;--in:var(--panel);background:conic-gradient(#2fa46c calc(var(--p)*1%),var(--panel-2) 0)}.wk-ov .wk-ring b{font-size:1rem}.wk-ov strong{display:block;font-size:1.06rem;line-height:1.3}.wk-ov span small{display:block;color:var(--muted);font-size:.86rem;margin-top:3px;line-height:1.4}
+.wk-ov em{font-style:normal;font-weight:700;font-size:.92rem;color:#fff;background:linear-gradient(120deg,var(--grad-a),var(--grad-b));border-radius:999px;padding:12px 20px;white-space:nowrap}
+.wk-day{position:fixed;inset:0;z-index:3900;display:grid;place-items:center;padding:18px;background:rgba(8,14,20,.6)}.wk-day>div{width:min(420px,100%);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:22px;padding:28px 24px 20px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4);animation:wkIn .35s cubic-bezier(.2,.9,.3,1)}
+.wk-day .wk-ring{width:112px;height:112px;margin:0 auto 16px;--w:10px;--in:var(--panel);background:conic-gradient(#e5484d calc(var(--p)*1%),var(--panel-2) 0)}.wk-day .wk-ring b{font-size:1.6rem}.wk-day .wk-ring small{color:var(--muted)}.wk-day h3{margin:0 0 6px;font-size:1.35rem;overflow-wrap:anywhere}.wk-day h3::first-letter{text-transform:uppercase}.wk-day p{margin:0 0 18px;color:var(--muted);font-size:.94rem;line-height:1.5}.wk-day .btn{width:100%;min-height:50px;margin-top:8px}
+@media(max-width:760px){.wk-grid{grid-template-columns:minmax(0,1fr)}.wk-top{padding:20px 18px;gap:16px}.wk-top .wk-ring{width:88px;height:88px;--w:9px}.wk-top .wk-ring b{font-size:1.45rem}.wk-c.first .wk-row1{grid-template-columns:minmax(0,1fr);gap:16px}.wk-c.first .wk-ring{width:80px;height:80px}.wk-c.first .wk-ring b{font-size:1.18rem}.wk-c.first h4{font-size:1.22rem}.wk-c{padding:16px 16px 16px 20px}.wk-ov{grid-template-columns:auto minmax(0,1fr)}.wk-ov em{grid-column:1/-1;text-align:center}.wk-past div{grid-template-columns:minmax(0,1fr) 70px auto}}
+@media(prefers-reduced-motion:reduce){.wk-c,.wk-day>div{animation:none}.wk-ring,.wk-c{transition:none}}
+</style><script>
+(function(){
+  const HOW_MANY = 5, QUESTIONS = 8, PASS = 75, WEAK = 75, LOOK_BACK = 60;   // skills a week, questions each, % to finish, % that counts as weak, days
+  const $ = i => document.getElementById(i), N = v => String(v || '').trim().toLowerCase();
+  const DAY = 864e5, two = n => String(n).padStart(2, '0');
+  // A week runs Saturday to Friday, and its five skills stay the same until it ends.
+  function weekStart(d){ const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - (x.getDay() + 1) % 7); return x; }
+  const keyOf = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  const nice = d => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  let now = null, sets = {};
+  async function load(){
+    const me = N(currentStudent.username), [att, hw, exams, skills] = await Promise.all([fetchMyAttemptsIndex(), fetchMyHomeworkIndex(), fetchExamsIndex(), fetchSkillsIndex()]);
+    const titles = new Set(exams.map(x => N(x.title)));
+    // First finished try of every mock and past exam, done from Exams or as homework. Empty papers say nothing.
+    const papers = [], other = [], first = new Set();
+    const add = (list, o) => { if(o.topics && o.pct > 0 && o.ts) list.push(o); };
+    att.filter(a => N(a.username) === me).forEach(a => add(a.source === 'exam' ? papers : a.source === 'weekly' ? [] : other, { t: a.examTitle, ts: a.ts, pct: a.pct, topics: a.topics }));
+    hw.filter(h => N(h.username) === me && h.status === 'completed' && !h.isRetake).forEach(h => add(titles.has(N(h.title)) ? papers : other, { t: h.title, ts: h.submittedAt || h.ts, pct: h.score && h.score.pct, topics: h.topics }));
+    papers.sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+    const once = papers.filter(p => !first.has(N(p.t)) && first.add(N(p.t)));
+    sets = {};
+    skills.filter(k => { const c = getSkillCourses(k); return !c.length || c.includes(currentStudent.course); }).forEach(k => { const o = sets[N(k.skill)] = sets[N(k.skill)] || { ids: [], n: 0, name: k.skill, rec: null }; o.ids.push(k.id); o.n += k.questionCount || 0; o.rec = o.rec || k.recordingUrl; });
+    const weekly = att.filter(a => a.source === 'weekly' && N(a.username) === me && a.sourceId).map(a => ({ week: String(a.sourceId).split('|')[0], l: String(a.sourceId).split('|').slice(1).join('|'), pct: a.pct, ts: a.ts }));
+    return { papers: once, other, weekly };
+  }
+  function pick(d, start){
+    const from = start.getTime() - LOOK_BACK * DAY, passed = {};
+    d.weekly.forEach(w => { if(w.pct >= PASS && w.week < keyOf(start) && w.ts > (passed[w.l] || '')) passed[w.l] = w.ts; });
+    const rank = list => {
+      const by = {};
+      list.forEach(p => { const at = new Date(p.ts).getTime(), w = Math.pow(.5, Math.max(0, start.getTime() - at) / (21 * DAY));
+        Object.entries(p.topics).forEach(([l, v]) => { const k = N(l); if(!sets[k] || sets[k].n < 4 || k === 'general' || p.ts <= (passed[k] || '')) return;   // finished in a past week, and not wrong again since
+          const o = by[k] = by[k] || { k, name: l, ok: 0, n: 0, lost: 0, from: [] }; o.ok += v[0]; o.n += v[1]; o.lost += (v[1] - v[0]) * w; if(v[0] < v[1]) o.from.push(p.t); }); });
+      return Object.values(by).filter(o => o.ok < o.n && o.ok / o.n * 100 < WEAK).sort((a, b) => b.lost - a.lost || a.ok / a.n - b.ok / b.n || a.k.localeCompare(b.k));
+    };
+    const inTime = l => l.filter(p => new Date(p.ts).getTime() >= from), before = l => l.filter(p => new Date(p.ts) < start);
+    // Marks up to the start of the week. A student whose first paper is this week gets it straight away.
+    let src = inTime(before(d.papers)), kind = 'exam';
+    if(!src.length) src = inTime(d.papers);
+    let out = rank(src).slice(0, HOW_MANY);
+    if(out.length < HOW_MANY){ const o = inTime(before(d.other)); const more = rank(o.length ? o : inTime(d.other)).filter(x => !out.some(y => y.k === x.k)).slice(0, HOW_MANY - out.length); if(!out.length) kind = 'hw'; more.forEach(x => x.hw = true); out = out.concat(more); }
+    return { list: out, kind };
+  }
+  function status(d, start, list){
+    const wk = keyOf(start);
+    return list.map(s => { const tries = d.weekly.filter(w => w.week === wk && w.l === s.k); return { ...s, tries: tries.length, best: tries.length ? Math.max(...tries.map(t => t.pct)) : null, done: tries.some(t => t.pct >= PASS) }; });
+  }
+  async function state(){
+    const d = await load(), start = weekStart(new Date()), p = pick(d, start), list = status(d, start, p.list);
+    const end = new Date(start); end.setDate(end.getDate() + 6);
+    const past = [...new Set(d.weekly.map(w => w.week))].filter(w => w < keyOf(start)).sort().reverse().slice(0, 4).map(w => { const st = new Date(w + 'T00:00:00'), l = status(d, st, pick(d, st).list); return { st, n: l.length, ok: l.filter(x => x.done).length }; }).filter(x => x.n);
+    const lastTry = d.weekly.map(w => w.ts).sort().pop();
+    return now = { tried: lastTry ? keyOf(new Date(lastTry)) : '', start, end, list, kind: p.kind, done: list.filter(x => x.done).length, past };
+  }
+  const size = x => Math.min(QUESTIONS, sets[x.k] ? sets[x.k].n : QUESTIONS);
+  const names = x => { const l = [...new Set(x.from)].reverse(); return esc(l.slice(0, 2).join(' and ')) + (l.length > 2 ? ` and ${l.length - 2} more` : ''); };
+  const left = s => { const d = Math.round((s.end - new Date(new Date().setHours(0, 0, 0, 0))) / DAY); return d <= 0 ? 'Last day today' : `${d + 1} days left`; };
+  const ring = (p, inner, extra) => `<div class="wk-ring" data-p="${p}" style="${extra || ''}">${inner}</div>`;
+  const fill = box => { box.getBoundingClientRect(); requestAnimationFrame(() => box.querySelectorAll('.wk-ring[data-p]').forEach(r => r.style.setProperty('--p', r.dataset.p))); };
+  const COL = ['#5b7cff', '#ff6b4a', '#f5a524', '#a35bff', '#18b8d6'];
+  function card(x, i, first){
+    const was = Math.round(x.ok / x.n * 100), p = x.best != null ? x.best : was, r = x.done ? '#2fa46c' : x.tries ? '#f5a524' : '#e5484d', rec = sets[x.k] && sets[x.k].rec;
+    const main = `<div class="wk-m">${ring(p, `<b>${x.done ? '✓' : p + '%'}<small>${x.done ? p + '%' : x.tries ? 'now' : 'in exams'}</small></b>`, `--r:${r}`)}<div>${first ? `<span class="wk-first">${x.tries ? 'Finish this one first' : 'Start with this one'}</span>` : ''}<h4>${esc(x.name)}</h4>
+        <p>${x.hw ? 'In your homework' : 'In your mocks and exams'} you got ${x.ok} of ${x.n} right.${first && names(x) ? ` You lost marks in ${names(x)}.` : ''}</p>${x.best != null ? `<p class="wk-up"><span>Before ${was}%</span>→<span class="${x.done ? 'g' : 'o'}">Now ${x.best}%</span></p>` : ''}</div></div>`;
+    const acts = `<div class="wk-a"><button type="button" class="btn ${x.done ? 'btn-ghost' : 'btn-primary'}" data-p="${i}">${x.done ? 'Practise more' : x.tries ? 'Try again' : `Practise ${size(x)} questions`}</button>${rec && !x.done ? `<button type="button" class="btn btn-ghost" data-r="${i}">🎬 Watch the lesson</button>` : ''}</div>`;
+    return `<div class="wk-c ${x.done ? 'ok' : ''} ${first ? 'first' : ''}" style="--i:${i}${x.done ? '' : `;--c:${COL[i % 5]}`}">${first ? `<div class="wk-row1">${main}${acts}</div>` : main + acts}<div class="wk-err" role="alert"></div></div>`;
+  }
+  function draw(){
+    const box = $('wkBody'), s = now; if(!box || !s) return;
+    if(!s.list.length){ box.innerHTML = `<div class="wk"><div class="wk-top" style="grid-template-columns:minmax(0,1fr)"><div><h3>No weak points yet 👍</h3><p>Finish a mock or an exam. The skills you lose marks in will be here to practise every week.</p></div></div></div>`; return; }
+    const L = s.list, all = s.done === L.length, first = L.find(x => !x.done), order = [first, ...L.filter(x => x !== first && !x.done), ...L.filter(x => x.done && x !== first)].filter(Boolean);
+    box.innerHTML = `<div class="wk"><div class="wk-top ${all ? 'all' : ''}">${ring(Math.round(s.done / L.length * 100), `<b>${all ? '🎉' : `${s.done}/${L.length}`}<small>done</small></b>`)}<div><h3>${all ? 'You finished all your weak points this week!' : `${L.length} weak point${L.length > 1 ? 's' : ''} to fix this week`}</h3>
+      <p>${all ? 'New ones come on Saturday, from your latest mocks and exams.' : `${s.kind === 'hw' ? 'From your homework, because you have no mock or exam yet.' : 'The skills that cost you the most marks in your mocks and exams.'} Get ${PASS}% in each one.`}</p>${all ? '' : `<span class="wk-days">⏳ ${left(s)}</span>`}</div></div>
+      <div class="wk-grid">${order.map(x => card(x, L.indexOf(x), x === first)).join('')}</div>
+      ${s.past.length ? `<div class="wk-past"><h4>Your last weeks</h4>${s.past.map(p => `<div><span>Week of ${p.st.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</span><u><i style="width:${p.ok / p.n * 100}%"></i></u><b>${p.ok} of ${p.n}</b></div>`).join('')}</div>` : ''}</div>`;
+    fill(box);
+  }
+  let run = 0;
+  window.renderWeekly = async function(){
+    if(!currentStudent) return; const me = ++run;
+    if(!now) $('wkBody').innerHTML = '<div class="admin-empty">Loading…</div>';
+    try{ await state(); if(me === run){ draw(); strip(); } }catch(e){ console.warn('weekly', e); if(me === run) $('wkBody').innerHTML = '<div class="admin-empty">Could not load your weekly practice. Check your internet and open this page again.</div>'; }
+  };
+
+  // Questions the student has not met in weekly practice before come first, then ones not done in Skills, then the rest.
+  const usedKey = () => 'mi-weekly-used:' + N(currentStudent.username);
+  async function start(i, btn){
+    const x = now.list[i], set = sets[x.k], err = (btn.closest('.wk-c') || $('wkBody')).querySelector('.wk-err') || {}, t = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Preparing…'; err.textContent = '';
+    try{
+      const full = (await Promise.all(set.ids.map(id => dbGet('skills', id)))).filter(Boolean), used = readJson(usedKey(), {}), seen = new Set(), all = [];
+      full.forEach(f => { const done = skillProgressDone(f.id); (f.questions || []).forEach(q => { const k = skillQuestionKey(q); if(seen.has(k) || !(Array.isArray(q.options) && q.options.length || q.optionImages)) return; seen.add(k); all.push({ q, k, o: (used[k] || 0) * 2 + (done.has(k) ? 1 : 0) + Math.random() * .9 }); }); });
+      if(!all.length) throw new Error('no questions');
+      const pickd = all.sort((a, b) => a.o - b.o).slice(0, QUESTIONS);
+      pickd.forEach(p => { used[p.k] = (used[p.k] || 0) + 1; }); writeJson(usedKey(), used);
+      startExam({ title: `Weekly practice: ${x.name}`, questions: pickd.map(p => ({ ...p.q, lesson: x.name })), weekly: { key: `${keyOf(now.start)}|${x.k}`, pass: PASS } });
+    }catch(e){ console.warn('weekly start', e); err.textContent = 'Could not open the questions. Check your internet and try again.'; }
+    btn.disabled = false; btn.textContent = t;
+  }
+  $('wkBody').addEventListener('click', e => {
+    const p = e.target.closest('button[data-p]'), r = e.target.closest('[data-r]');
+    if(p) start(+p.dataset.p, p);
+    else if(r){ const x = now.list[+r.dataset.r]; openLessonRecording(sets[x.k].rec, x.name); }
+  });
+  const btn = document.querySelector('.dash-tab-btn[data-dashtab="tabWeekly"]');
+  btn.addEventListener('click', () => window.renderWeekly());
+
+  // Overview: always in sight until the week is finished. One tap opens the next eight questions.
+  const st = document.createElement('div'); st.setAttribute('role', 'button'); st.tabIndex = 0; st.className = 'wk-ov'; st.hidden = true;
+  const openWeek = () => btn.click();
+  st.addEventListener('click', openWeek); st.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openWeek(); } });
+  const today = $('ovToday'); if(today) today.before(st);
+  function strip(){
+    const s = now; if(!s || !s.list.length){ st.hidden = true; return; }
+    const n = s.list.length - s.done, next = s.list.find(x => !x.done);
+    st.innerHTML = `${ring(Math.round(s.done / s.list.length * 100), `<b>${n ? `${s.done}/${s.list.length}` : '✓'}</b>`)}<span><strong>${n ? `${n} weak point${n > 1 ? 's' : ''} left this week` : 'Weak points done this week 🎉'}</strong><small>${n ? `Next: ${esc(next.name)}. ${left(s)}.` : 'New ones come on Saturday.'}</small></span>${n ? '<em>Practise →</em>' : ''}`; fill(st);
+    st.hidden = false;
+  }
+  // Once a day, the next weak point asks for them, never on top of another window.
+  function daily(){
+    const s = now, x = s && s.list.find(y => !y.done); if(!x || !currentStudent) return;
+    const key = 'mi-weekly-day:' + N(currentStudent.username), day = keyOf(new Date());
+    try{ if(localStorage.getItem(key) === day) return; }catch(e){ return; }
+    if(s.tried === day) return;
+    const busy = [...document.querySelectorAll('.modal-overlay.open,.ep-ov,.ep-pad,.pdfv,.blank-check,[role=dialog]')].some(m => { const c = getComputedStyle(m); return m.offsetHeight > 0 && c.visibility !== 'hidden' && c.opacity !== '0' && c.pointerEvents !== 'none'; });
+    if(busy || document.hidden || !$('tabOverview').classList.contains('active')) return;
+    try{ localStorage.setItem(key, day); }catch(e){}
+    const o = document.createElement('div'), p = x.best != null ? x.best : Math.round(x.ok / x.n * 100); o.className = 'wk-day'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Weak point for today');
+    o.innerHTML = `<div>${ring(p, `<b>${p}%<small>${x.best != null ? 'now' : 'in exams'}</small></b>`)}<h3>${esc(x.name)}</h3><p>This is your weak point for today. Practise ${size(x)} questions and get ${PASS}% to finish it.</p><button type="button" class="btn btn-primary wk-go">Start now</button><button type="button" class="btn btn-ghost wk-later">Later today</button></div>`;
+    const shut = () => { o.remove(); document.removeEventListener('keydown', esck); }, esck = e => { if(e.key === 'Escape') shut(); };
+    o.addEventListener('click', e => { if(e.target === o || e.target.closest('.wk-later')) shut(); else if(e.target.closest('.wk-go')){ shut(); btn.click(); start(s.list.indexOf(x), document.createElement('button')); } });
+    document.addEventListener('keydown', esck); document.body.appendChild(o); fill(o); o.querySelector('.wk-go').focus({ preventScroll: true });
+  }
+  let dayT = 0;
+  const ov = window.renderOverview;
+  window.renderOverview = async function(...a){ const r = await ov.apply(this, a); if(currentStudent){ try{ await state(); strip(); clearTimeout(dayT); dayT = setTimeout(daily, 2500); }catch(e){ console.warn('weekly strip', e); } } return r; };
+  const si = window.applySignedInState;
+  window.applySignedInState = function(...a){ now = null; st.hidden = true; return si.apply(this, a); };
 })();
 </script>
 </body>
