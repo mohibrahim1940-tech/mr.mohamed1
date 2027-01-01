@@ -4724,6 +4724,7 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
           <button class="dash-tab-btn" data-dashtab="tabMocks">🏅 Mock Results</button>
           <button class="dash-tab-btn" data-dashtab="tabMistakes">🧾 Mistake History</button>
           <button class="dash-tab-btn" data-dashtab="tabAssistantChat" id="assistantChatTabBtn">💬 My Assistant Chat<span id="assistantChatNotifBadge" style="display:none;"></span></button>
+          <button class="dash-tab-btn" data-dashtab="tabPrivate" style="display:none">🤝 Private Sessions <span class="ps-u" style="display:inline-grid;height:20px;min-width:20px" hidden></span></button>
           <button class="dash-tab-btn" data-dashtab="tabGraph">📈 Graphing Tool</button>
           <button class="dash-tab-btn" data-dashtab="tabRecordings">🎬 Recordings</button>
           <button class="dash-tab-btn" data-dashtab="tabSessionPdfs">📄 Session PDFs</button>
@@ -4964,6 +4965,8 @@ html.is-app #siteHeader,html.is-app footer,html.is-app main > section:not(#stude
           <div class="admin-note" style="margin-bottom:20px;">Pick a free time with one of our session assistants. Private sessions are just you — write what you want to work on so they can prepare. Group sessions have a topic and a few seats.</div>
           <div id="bookingWrap"><div class="admin-empty">Loading…</div></div>
         </div>
+
+        <div class="dash-tab-panel" id="tabPrivate"><div id="psStudent"></div></div>
 
         <div class="dash-tab-panel" id="tabZoomChat">
           <div class="hw-section-title" style="margin-top:0;">💬 Zoom Chatting</div>
@@ -6215,6 +6218,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="cd-tab" data-cd="calls" role="tab">📞 Parent calls</button>
       <button class="cd-tab" data-cd="plink" role="tab">👪 Parent link</button>
       <button class="cd-tab" data-cd="tasks" role="tab">🗒️ Tasks <span class="cd-badge" id="cdTaskBadge" hidden></span></button>
+      <button class="cd-tab" id="psCdBtn" data-pcd="private" role="tab">🤝 Private sessions <span class="cd-badge" hidden></span></button>
       <button class="cd-tab" data-cd="zoom" role="tab">🎥 Zoom Chatting</button>
     </div>
     <div class="cd-panel active" id="cdToday"></div>
@@ -6313,6 +6317,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="cd-tab td-tab active" data-td="today" role="tab">🏠 Today</button>
       <button class="cd-tab td-tab" data-td="schedule" role="tab">🗓️ My schedule</button>
       <button class="cd-tab td-tab" data-td="bookings" role="tab">📥 Bookings <span class="cd-badge" id="tdBookBadge" hidden></span></button>
+      <button class="cd-tab" id="psTdBtn" data-pcd="private" role="tab">🤝 Private sessions <span class="cd-badge" hidden></span></button>
       <button class="cd-tab td-tab" data-td="history" role="tab">📜 History</button>
     </div>
     <div class="cd-panel active" id="tdToday"></div>
@@ -6407,6 +6412,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="btn btn-ghost" id="asdShowMistakesBtn">💬 Answer Mistakes</button>
       <button class="btn btn-ghost" id="asdShowExplainBtn">📝 Explain Questions</button>
       <button class="btn btn-ghost" id="qAsdTasksBtn">🎯 My tasks <span class="qa-badge" id="qAsdTasksBadge" hidden></span></button>
+      <button class="btn btn-ghost" id="psAsdBtn">🤝 Private sessions <span class="qa-badge" hidden></span></button>
       <button class="btn btn-ghost" id="qAsdHwBtn">📘 Homework</button>
       <button class="btn btn-ghost" id="qAsdCovBtn">📚 Coverage</button>
       <button class="btn btn-ghost" id="qAsdUnBtn">😕 Unclear</button>
@@ -6621,6 +6627,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="admin-tab" data-tab="studentsPanel" data-roles="admin,assistant,act-admin">Students</button>
       <button class="admin-tab" data-tab="homeworkPanel" data-roles="admin,assistant,act-admin">Homework</button>
       <button class="admin-tab" data-tab="courseFeedbackPanel" data-roles="admin">⭐ Course feedback</button>
+      <button class="admin-tab" data-tab="privatePanel" data-roles="admin">🤝 Private sessions</button>
       <button class="admin-tab" data-tab="strikesPanel" data-roles="admin">⚠️ Strikes</button>
       <button class="admin-tab" data-tab="mocksPanel" data-roles="admin">🎯 Mock results</button>
       <button class="admin-tab" data-tab="weeklyPanel" data-roles="admin,assistant,act-admin">💪 Weekly practice</button>
@@ -6782,6 +6789,11 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
     <div class="admin-panel" id="courseFeedbackPanel">
       <div class="admin-note">What your students say about the course, and the lessons they don't know. Each student is asked once per course, after their first 7 days.</div>
       <div id="cfBody"></div>
+    </div>
+
+    <div class="admin-panel" id="privatePanel">
+      <div class="admin-note">The site shows the 10 students with the best effort. Assign an assistant to a student, and a private chat opens for them. They agree on the lessons, the time and the link there. You see every chat and every session.</div>
+      <div id="psAdmin"></div>
     </div>
 
     <div class="admin-panel" id="strikesPanel">
@@ -25524,11 +25536,11 @@ $$);`;
   document.getElementById('cdSearch').addEventListener('input', ()=>{
     if(cdTab === 'today' || cdTab === 'tasks' || cdTab === 'calls') cdShow('students'); else cdShow(cdTab);
   });
-  document.querySelectorAll('#coordDesk .cd-tab').forEach(t => t.addEventListener('click', ()=> cdShow(t.dataset.cd)));
+  document.querySelectorAll('#coordDesk .cd-tab[data-cd]').forEach(t => t.addEventListener('click', ()=> cdShow(t.dataset.cd)));
 
   function cdShow(tab){
     cdTab = tab;
-    document.querySelectorAll('#coordDesk .cd-tab').forEach(t => { const on = t.dataset.cd === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    document.querySelectorAll('#coordDesk .cd-tab[data-cd]').forEach(t => { const on = t.dataset.cd === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); });
     const ids = { today: 'cdToday', hwd: 'cdHwd', plink: 'cdPlink', track: 'cdTrack', students: 'cdStudents', schedule: 'cdSchedule', attendance: 'cdAttendance', marks: 'cdMarks', hwall: 'cdHwAll', homework: 'cdHomework', calls: 'cdCalls', tasks: 'cdTasks', zoom: 'cdZoom' };
     Object.entries(ids).forEach(([k, id]) => document.getElementById(id).classList.toggle('active', k === tab));
     cdUpdateTaskBadge();
@@ -32496,7 +32508,7 @@ function scWire(){
     const aside = shell && shell.querySelector('.dash-sidebar');
     const nav = aside && aside.querySelector('.dash-sidebar-nav');
     if(!nav) return;
-    const COLORS = { tabOverview:'#5b7cff', tabSkills:'#a35bff', tabHw:'#3b9bff', tabLeaderboard:'#f5b324', tabExams:'#ff7a45', tabMocks:'#e2619f', tabMistakes:'#ff5b7f',
+    const COLORS = { tabOverview:'#5b7cff', tabSkills:'#a35bff', tabHw:'#3b9bff', tabLeaderboard:'#f5b324', tabExams:'#ff7a45', tabMocks:'#e2619f', tabPrivate:'#a24cf0', tabMistakes:'#ff5b7f',
       tabAssistantChat:'#22c58b', tabGraph:'#18b8d6', tabWeekly:'#12a150', tabRecordings:'#ff4d6d', tabSessionPdfs:'#ff8f3c', tabZoomChat:'#2d8cff',
       tabWeakPoints:'#f0466e', tabPayments:'#1fb87a', tabCompetition:'#f2c230' };
     const btns = [...nav.querySelectorAll('.dash-tab-btn')];
@@ -34291,7 +34303,7 @@ function scWire(){
     if(!dash || !tabsBox) return;
     const GROUPS = [
       ['Home', ['adminOverviewPanel']],
-      ['Students', ['studentsPanel','homeworkPanel','weeklyPanel','mocksPanel','courseFeedbackPanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
+      ['Students', ['studentsPanel','homeworkPanel','weeklyPanel','mocksPanel','courseFeedbackPanel','privatePanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
       ['Teaching', ['examsPanel','skillsPanel','plansPanel','sessionsPanel','spdfPanel','booksPanel','coursesPanel','questionAnalyticsPanel']],
       ['Parents & messages', ['waInboxPanel','aiReportsPanel','announcementsPanel','zoomChatPanel']],
       ['Money', ['paymentsPanel','financialPanel']],
@@ -35217,7 +35229,7 @@ html.is-app #authModal .modal-box{max-width:none;width:100%;min-height:100vh;min
     pay:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/>', star:'<path d="M12 3l3 6 6 1-4.500 4.300 1 6.200-5.500-3-5.500 3 1-6.200L3 10l6-1z"/>', ref:'<path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/>',
     sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5"/>', out:'<path d="M9 4H5v16h4M15 8l4 4-4 4M19 12H9"/>'
   };
-  const T = { tabOverview:['Home','home'], tabHw:['Homework','hw'], tabRecordings:['Recordings','rec'], tabExams:['Exams','exam'], tabSkills:['Skills','skill','#6d5dfc'], tabWeekly:['Weekly practice','aim','#12a150'], tabMocks:['Mock results','exam','#d6409f'], tabMistakes:['Mistakes','miss','#e5484d'],
+  const T = { tabOverview:['Home','home'], tabHw:['Homework','hw'], tabRecordings:['Recordings','rec'], tabExams:['Exams','exam'], tabSkills:['Skills','skill','#6d5dfc'], tabWeekly:['Weekly practice','aim','#12a150'], tabPrivate:['Private sessions','chat','#a24cf0'], tabMocks:['Mock results','exam','#d6409f'], tabMistakes:['Mistakes','miss','#e5484d'],
     tabWeakPoints:['Weak points','aim','#f0762b'], tabSessionPdfs:['Session PDFs','pdf','#0ea5a4'], tabAssistantChat:['Assistant chat','chat','#2f80ed'], tabZoomChat:['Zoom chatting','zoom','#3b6ef6'],
     tabLeaderboard:['Leaderboard','cup','#d99a00'], tabGraph:['Graphing tool','graph','#12a150'], tabPayments:['Payments','pay','#5b6b8c'], tabCompetition:['Champions League','star','#d6409f'] };
   const main = ['tabOverview','tabHw','tabRecordings','tabExams'];
@@ -35537,15 +35549,15 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
   });
   const BLUE = '#4c6fff', TEAL = '#0e9f9a', ORANGE = '#f0762b', GREEN = '#12a150', PURPLE = '#a24cf0', PINK = '#d6409f', RED = '#e5484d', GREY = '#5b6b8c';
   const GC = { Home: BLUE, Students: BLUE, Teaching: TEAL, 'Parents & messages': ORANGE, Money: GREEN, Team: PURPLE, Website: PINK, More: GREY };
-  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', weeklyPanel:'aim', courseFeedbackPanel:'star', mocksPanel:'exam', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
+  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', weeklyPanel:'aim', courseFeedbackPanel:'star', privatePanel:'chat', mocksPanel:'exam', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
     examsPanel:'exam', skillsPanel:'skill', plansPanel:'plan', sessionsPanel:'plan', spdfPanel:'pdf', booksPanel:'book', coursesPanel:'cap', questionAnalyticsPanel:'graph', waInboxPanel:'inbox', aiReportsPanel:'spark', announcementsPanel:'horn', zoomChatPanel:'zoom',
     paymentsPanel:'pay', financialPanel:'coins', assistantAcctsPanel:'users', assistantActivityPanel:'bars', qualityPanel:'medal', showcasePanel:'rec', ideasPanel:'bulb' };
   const shown = b => b && b.style.display !== 'none' && !b.hidden;
   const num = e => e && !e.hidden && e.style.display !== 'none' ? e.textContent.trim() : '';
   const me = () => (typeof currentAssistantAccount !== 'undefined' && currentAssistantAccount) || null;
-  const cdItems = (host, attr, map) => () => [...document.querySelectorAll(`#${host} .cd-tab`)].filter(shown).map(b => { const m = map[b.dataset[attr]] || ['list', GREY, b.textContent.trim()]; return { k: b.dataset[attr], el: b, icon: m[0], color: m[1], name: m[2], short: m[3], badge: num(b.querySelector('.cd-badge')), on: b.classList.contains('active') }; });
+  const cdItems = (host, attr, map) => () => [...document.querySelectorAll(`#${host} .cd-tab`)].filter(shown).map(b => { const m = b.dataset.pcd ? ['chat', PURPLE, 'Private sessions', 'Private'] : map[b.dataset[attr]] || ['list', GREY, b.textContent.trim()]; return { k: b.dataset.pcd || b.dataset[attr], el: b, icon: m[0], color: m[1], name: m[2], short: m[3], badge: num(b.querySelector('.cd-badge')), on: b.classList.contains('active') }; });
   let asdCur = 'asdShowProgressBtn';
-  const ASD = { asdShowProgressBtn:['bars', BLUE, 'My students', 'Students'], asdShowMistakesBtn:['chat', RED, 'Answer mistakes', 'Answer'], qAsdTasksBtn:['tick', GREEN, 'My tasks', 'Tasks'], qAsdHwBtn:['hw', TEAL, 'Homework'], asdShowExplainBtn:['bulb', ORANGE, 'Explain questions'], qAsdCovBtn:['skill', PURPLE, 'Coverage'], qAsdUnBtn:['ask', PINK, 'Unclear answers'] };
+  const ASD = { asdShowProgressBtn:['bars', BLUE, 'My students', 'Students'], asdShowMistakesBtn:['chat', RED, 'Answer mistakes', 'Answer'], qAsdTasksBtn:['tick', GREEN, 'My tasks', 'Tasks'], psAsdBtn:['chat', PURPLE, 'Private sessions', 'Private'], qAsdHwBtn:['hw', TEAL, 'Homework'], asdShowExplainBtn:['bulb', ORANGE, 'Explain questions'], qAsdCovBtn:['skill', PURPLE, 'Coverage'], qAsdUnBtn:['ask', PINK, 'Unclear answers'] };
   // One entry per screen: which pages it has, which sit in the bottom menu, how to refresh and leave.
   const DESKS = {
     adminOverlay: {
@@ -36933,6 +36945,199 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
   $('pyFind').addEventListener('input', e => { find = e.target.value.trim(); draw(); });
   const old = renderAdminPayments;
   renderAdminPayments = async function(){ if(!rows.length) $('pyBody').innerHTML = '<div class="mk-e">Loading…</div>'; try{ await load(); draw(); }catch(e){ console.warn(e); $('pyBody').innerHTML = '<div class="mk-e">Could not load the payments. Check your internet and open the page again.</div>'; } return old.apply(this, arguments); };
+})();
+</script>
+<!-- ============ PRIVATE SESSIONS: one room per student and assistant (chat, lessons, time, link). Main admin sees every room ============ -->
+<div id="psOver" hidden role="dialog" aria-modal="true" aria-label="Private sessions"><div class="ps-bar"><button type="button" id="psOut" aria-label="Back">←</button><b>Private sessions</b></div><div class="ps-in" id="psStaff"></div></div>
+<style>
+#psOver{position:fixed;inset:0;z-index:4200;background:var(--ink,#0b0d12);color:var(--text);display:flex;flex-direction:column}#psOver[hidden]{display:none}.ps-bar{display:flex;gap:12px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line);background:var(--panel)}.ps-bar button{width:44px;height:44px;border:1px solid var(--line);border-radius:13px;background:var(--panel-2);color:var(--text);font-size:1.2rem;cursor:pointer}.ps-bar b{font-size:1.1rem}.ps-in{flex:1;min-height:0;overflow:auto;padding:16px;width:100%;max-width:1100px;margin:0 auto;box-sizing:border-box}
+.ps *{box-sizing:border-box}.ps button{font-family:inherit}.ps [hidden]{display:none!important}
+.ps-l{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:15px 16px;margin:0 0 10px;color:var(--text);cursor:pointer;transition:border-color .15s}.ps-l:hover{border-color:var(--signal)}.ps-l.off{opacity:.6}
+.ps-av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:1.1rem;color:#fff;background:linear-gradient(135deg,var(--grad-a),var(--grad-b));text-transform:uppercase}.ps-l b{display:block;font-size:1.03rem;overflow-wrap:anywhere}.ps-l small{display:block;color:var(--muted);font-size:.86rem;margin-top:3px;line-height:1.45;overflow:hidden;text-overflow:ellipsis}.ps-l small.n{color:var(--text);font-weight:600}.ps-u{min-width:26px;height:26px;border-radius:99px;background:#e5484d;color:#fff;font-weight:700;font-size:.82rem;display:grid;place-items:center;padding:0 7px}
+.ps-h{display:flex;gap:12px;align-items:center;margin:0 0 14px}.ps-h>button{flex-shrink:0;width:44px;height:44px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);font-size:1.2rem;cursor:pointer}.ps-h b{display:block;font-size:1.12rem;overflow-wrap:anywhere}.ps-h small{color:var(--muted);font-size:.86rem}.ps-h>div{flex:1;min-width:0}
+.ps-g{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}.ps-tabs{display:none;grid-template-columns:1fr 1fr;gap:6px;background:var(--panel-2);border-radius:14px;padding:5px;margin:0 0 12px}.ps-tabs button{border:0;background:none;color:var(--muted);font-weight:700;font-size:.95rem;border-radius:11px;min-height:44px;cursor:pointer}.ps-tabs button.on{background:var(--panel);color:var(--text)}
+.ps-box{background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden}.ps-chat{display:flex;flex-direction:column;height:min(640px,calc(100dvh - 210px));min-height:380px}.ps-ms{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:9px}
+.ps-eye{padding:9px 16px;font-size:.82rem;color:var(--muted);border-bottom:1px solid var(--line);text-align:center}
+.ps-m{max-width:82%;align-self:flex-start;background:var(--panel-2);border-radius:18px 18px 18px 5px;padding:10px 14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}.ps-m.me{align-self:flex-end;background:var(--signal);color:#fff;border-radius:18px 18px 5px 18px}.ps-m.adm:not(.me){border:1.5px solid #f5a524}.ps-m i{display:block;font-style:normal;font-weight:700;font-size:.8rem;margin-bottom:2px;opacity:.85}.ps-m time{display:block;font-size:.72rem;opacity:.75;margin-top:3px;text-align:right}.ps-m a{color:inherit;font-weight:600}
+.ps-ev{align-self:center;text-align:center;color:var(--muted);font-size:.84rem;line-height:1.45;max-width:92%;overflow-wrap:anywhere}.ps-day{align-self:center;font-size:.78rem;font-weight:700;color:var(--muted);background:var(--panel-2);border-radius:99px;padding:5px 13px;margin:6px 0}
+.ps-w{display:flex;gap:9px;padding:11px;border-top:1px solid var(--line)}.ps-w textarea{flex:1;min-width:0;height:48px;max-height:130px;resize:none;border:1px solid var(--line);border-radius:14px;background:var(--panel-2);color:var(--text);padding:12px 14px;font:inherit;font-size:1rem;line-height:1.4}.ps-w .btn{min-width:76px;min-height:48px;padding:10px 16px}.ps-er{color:var(--ember);font-size:.86rem;font-weight:600;padding:0 16px 10px}.ps-er:empty{display:none}
+.ps-s{border:1.5px solid var(--signal);background:var(--accent-wash,var(--panel-2));border-radius:18px;padding:16px;align-self:stretch}.ps-s.sm{align-self:center;width:min(420px,100%)}.ps-s h4{margin:0;font-size:1.14rem;line-height:1.3}.ps-s p{margin:5px 0 0;font-size:.92rem;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}.ps-s .btn{width:100%;min-height:48px;margin-top:12px;text-align:center;text-decoration:none;display:grid;place-items:center}.ps-s.old{border-color:var(--line);background:none}
+.ps-x{display:flex;gap:8px;margin-top:10px}.ps-x button{flex:1;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;min-height:44px;font-weight:600;font-size:.88rem;cursor:pointer}
+.ps-side{display:grid;gap:14px}.ps-p{padding:17px 18px}.ps-p>h3{margin:0 0 12px;font-size:1.05rem;display:flex;justify-content:space-between;gap:10px;align-items:center}.ps-p>h3 button,.ps-add{border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:11px;min-height:40px;padding:6px 14px;font-weight:600;font-size:.88rem;cursor:pointer}
+.ps-le{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.ps-le:last-child{border:0}.ps-le span{overflow-wrap:anywhere;line-height:1.35}.ps-le span::first-letter{text-transform:uppercase}.ps-le small{display:block;color:var(--muted);font-size:.8rem}.ps-le.d span{color:var(--muted);text-decoration:line-through}.ps-c{width:28px;height:28px;border-radius:9px;border:2px solid var(--line);background:none;color:#fff;font-weight:700;display:grid;place-items:center;padding:0}button.ps-c{cursor:pointer}.ps-c.on{background:#2fa46c;border-color:#2fa46c}.ps-rm{border:0;background:none;color:var(--muted);width:40px;height:40px;font-size:1rem;cursor:pointer}
+.ps-old{padding:10px 0;border-bottom:1px solid var(--line);font-size:.9rem;line-height:1.5}.ps-old:last-child{border:0}.ps-old b{display:flex;justify-content:space-between;gap:10px}.ps-old p{margin:2px 0 0;color:var(--muted);overflow-wrap:anywhere}
+.ps-home{border:1.5px solid var(--signal);background:var(--accent-wash,var(--panel-2));border-radius:18px;padding:15px 16px 6px;margin:0 0 16px}.ps-home h4{margin:0 0 6px;font-size:1.06rem}.ps-home button{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:11px;align-items:center;width:100%;min-height:54px;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--text);text-align:left;cursor:pointer;font-size:1rem}.ps-home button b{display:block;overflow-wrap:anywhere}.ps-home button small{display:block;color:var(--muted);font-size:.85rem;margin-top:2px;line-height:1.4}.ps-home .ps-u{font-style:normal}.ps-home em{font-style:normal;font-weight:700;font-size:.9rem;color:var(--signal);white-space:nowrap;grid-column:3}
+#assistantDashModal .ps-home{padding:15px 22px 6px!important}html:not(.is-app) #assistantDashModal .ps-home{margin-bottom:16px!important}html.is-app #assistantDashModal .ps-home{margin:4px 0 14px!important}
+html.is-app[data-stp]:not([data-stp="today"]) #coordDesk .ps-home,html.is-app[data-stp]:not([data-stp="today"]) #tutorDesk .ps-home,html.is-app[data-stp]:not([data-stp="asdShowProgressBtn"]) #assistantDashModal .ps-home{display:none}
+.ps-fl{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:11px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.ps-fl:last-child{border:0}.ps-fl>i{font-style:normal;width:40px;height:40px;border-radius:12px;background:var(--panel-2);display:grid;place-items:center;font-size:1.15rem}.ps-fl b{display:block;font-size:.95rem;overflow-wrap:anywhere;line-height:1.35}.ps-fl small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}.ps-fl a{border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:11px;min-height:42px;padding:0 14px;display:grid;place-items:center;font-weight:700;font-size:.88rem;text-decoration:none}.ps-fc{align-self:center;width:min(420px,100%);border:1px solid var(--line);border-radius:16px;padding:2px 13px}
+.ps-hp{margin:-4px 0 8px;color:var(--muted);font-size:.9rem;line-height:1.5}.ps-b{display:grid;grid-template-columns:38px minmax(0,1fr) auto 132px;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.ps-b:last-child{border:0}.ps-b u{text-decoration:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--panel-2)}.ps-b:nth-of-type(-n+3) u{background:#f5b324;color:#33240a}.ps-b b{font-size:1.03rem;overflow-wrap:anywhere}.ps-b b small{display:block;color:#2fa46c;font-size:.84rem;margin-top:2px}.ps-b .btn{min-height:44px;padding:9px 12px;font-size:.9rem;white-space:nowrap}.ps-why{border:0;background:none;color:var(--muted);text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:6px;font-size:.88rem;cursor:pointer}.ps-b p{grid-column:2/-1;margin:0;display:flex;flex-wrap:wrap;gap:7px}.ps-b p span{background:var(--panel-2);border-radius:10px;padding:6px 11px;font-size:.86rem}
+@media(max-width:560px){.ps-b{grid-template-columns:34px minmax(0,1fr) auto 98px;gap:8px}.ps-b u{width:34px;height:34px}}
+.ps-e{padding:30px 20px;text-align:center;color:var(--muted);line-height:1.6}
+.ps-d{position:fixed;inset:0;z-index:99999;background:rgba(6,10,18,.66);display:grid;place-items:center;padding:14px}.ps-d>div{width:min(520px,100%);max-height:calc(100dvh - 28px);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:20px}.ps-d h3{margin:0 0 4px;font-size:1.22rem}.ps-d label,.ps-lb{display:block;font-weight:600;font-size:.92rem;margin:14px 0 0}.ps-d label small{font-weight:400;color:var(--muted)}
+.ps-d input,.ps-d textarea{width:100%;margin-top:6px;padding:13px 14px;border-radius:13px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font:inherit;font-size:1rem}.ps-2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:10px}.ps-2 input{min-width:0;padding-left:10px;padding-right:6px}.ps-le.d small{display:inline-block;width:100%;text-decoration:none}.ps-k{display:flex;flex-wrap:wrap;gap:8px;max-height:230px;overflow:auto;margin-top:9px;padding:2px}.ps-k button{border:1.5px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:12px;padding:9px 13px;min-height:44px;font-size:.9rem;font-weight:600;cursor:pointer;text-align:left;overflow-wrap:anywhere}.ps-k button small{display:block;font-weight:500;opacity:.8}.ps-k button[aria-pressed=true]{background:var(--signal);border-color:var(--signal);color:#fff}
+.ps-f{display:grid;grid-template-columns:1fr 1.5fr;gap:10px;margin-top:18px}.ps-f .btn{min-height:50px}.ps-de{color:var(--ember);font-weight:600;font-size:.88rem;margin-top:10px;min-height:1.2em}
+@media(max-width:860px){.ps-g{grid-template-columns:minmax(0,1fr)}.ps-tabs{display:grid}.ps[data-v=chat] .ps-side,.ps[data-v=info] .ps-chat{display:none}.ps-chat{height:calc(100dvh - 330px)}#psOver .ps-chat{height:calc(100dvh - 240px)}#psAdmin .ps-chat{height:calc(100dvh - 430px);min-height:340px}.ps-m{max-width:88%}}
+</style>
+<script>
+(function(){
+  const $ = i => document.getElementById(i), N = v => String(v || '').trim().toLowerCase();
+  const rpc = async b => { const r = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/ps_call`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }, body: JSON.stringify(b) }); if(!r.ok) throw new Error('ps ' + r.status); return r.json(); };
+  let admHash = '';
+  const ME = {
+    student: async () => { const s = currentStudent; if(!s) return null; let h = s.passwordHash; if(!h){ const f = await getStudent(s.username); h = f && f.passwordHash; } return { p_user: s.username, p_hash: h || '' }; },
+    assistant: async () => { const a = currentAssistantAccount; if(!a) return null; let h = a.passwordHash; if(!h){ const f = await getAssistantAccount(a.username); h = f && f.passwordHash; } return { p_user: a.username, p_hash: h || '' }; },
+    admin: async () => { if(currentAdminRole !== 'admin') return null; admHash = admHash || [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('admin|' + ADMIN_PASSCODE)))].map(x => x.toString(16).padStart(2, '0')).join(''); return { p_user: '', p_hash: admHash }; }
+  };
+  async function call(role, act, p){ const me = await ME[role](); if(!me) throw new Error('signed out'); const j = await rpc({ p_role: role, ...me, p_act: act, p: p || {} }); if(j === null) throw new Error('not allowed'); return j; }
+  const D = v => new Date(v), day = v => D(v).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), clock = v => D(v).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const when = v => { const t = new Date(), d = D(v), k = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return `${k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : day(v)}, ${clock(v)}`; };
+  const safe = l => /^https:\/\/[^\s"<>]+$/.test(l || '') ? l : '';
+  const text = t => esc(t).replace(/https:\/\/[^\s<]+/g, m => `<a href="${m}" target="_blank" rel="noopener noreferrer">${m}</a>`);
+  const nm = v => { const t = String(v || ''); return t.includes('@') ? t.split('@')[0] : t; };
+  const TO = s => D(s.starts_at).getTime() + s.minutes * 6e4;
+
+  function dialog(title, body, yes, onYes){
+    const o = document.createElement('div'); o.className = 'ps ps-d'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', title);
+    o.innerHTML = `<div><h3>${title}</h3>${body}<div class="ps-de" role="alert"></div><div class="ps-f"><button type="button" class="btn btn-ghost" data-no>Cancel</button><button type="button" class="btn btn-primary" data-yes>${yes}</button></div></div>`;
+    const err = t => { o.querySelector('.ps-de').textContent = t || ''; };
+    o.addEventListener('click', async e => {
+      if(e.target === o || e.target.closest('[data-no]')) return o.remove();
+      const k = e.target.closest('.ps-k button'); if(k){ if(k.parentNode.dataset.one !== undefined) k.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === k)); else k.setAttribute('aria-pressed', k.getAttribute('aria-pressed') !== 'true'); return; }
+      const b = e.target.closest('[data-yes]'); if(!b) return; b.disabled = true; err('');
+      try{ const r = await onYes(o); if(r) err(r); else return o.remove(); }catch(x){ console.warn(x); err('Could not save. Check your internet and try again.'); } b.disabled = false;
+    });
+    o.addEventListener('input', () => err(''));
+    document.body.appendChild(o); return o;
+  }
+  const on = (o, s) => [...o.querySelectorAll(s + ' button[aria-pressed=true]')].map(b => b.dataset.n);
+  const chip = (n, p, sub) => `<button type="button" data-n="${esc(n)}" aria-pressed="${!!p}">${esc(nm(n))}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+  async function lessonNames(course){ const seen = {}; (await fetchSkillsIndex()).filter(k => { const c = getSkillCourses(k); return !c.length || !course || c.includes(course); }).forEach(k => { const n = String(k.skill || '').trim(); if(n) seen[N(n)] = seen[N(n)] || n; }); return Object.values(seen).sort((a, b) => N(a).localeCompare(N(b))); }
+  const finder = (o, inp, box) => o.querySelector(inp).addEventListener('input', e => o.querySelectorAll(box + ' button').forEach(b => { b.hidden = !N(b.textContent).includes(N(e.target.value)); }));
+
+  // One screen for the three kinds of people; what each may do is checked again on the server.
+  function App(root, role){
+    let rooms = null, room = null, view = 'chat', timer = 0, sig = '', filter = 'best', best = null, why = '', find = '', alive = false, seq = 0;
+    const staff = role !== 'student', other = r => nm(role === 'student' ? r.assistant : r.student);
+    root.classList.add('ps');
+    const fail = t => { root.innerHTML = `<div class="ps-e">${t}<br><br><button type="button" class="btn btn-ghost" data-again>Try again</button></div>`; };
+    async function list(){ const k = ++seq; if(!rooms) root.innerHTML = '<div class="ps-e">Loading…</div>'; try{ const l = await call(role, 'list'); if(k !== seq) return; rooms = l; badge(role, l); if(role === 'admin') call('admin', 'best').then(x => { best = x; if(!room && filter === 'best') drawList(); }).catch(() => { best = best || []; if(!room && filter === 'best') drawList(); }); if(role === 'student' && l.length === 1) return open(l[0].id); drawList(); }catch(e){ console.warn(e); if(k === seq && !rooms) fail('Could not load. Check your internet.'); } }
+    function drawList(){
+      room = null; sig = ''; delete root.dataset.v;
+      const L = rooms.filter(r => (role !== 'admin' || (filter === 'closed' ? !r.open : r.open)) && (!find || N(r.student + ' ' + r.assistant).includes(N(find))));
+      let h = '';
+      if(role === 'admin'){
+        const op = rooms.filter(r => r.open), wk = op.filter(r => r.next && D(r.next.starts_at) < Date.now() + 7 * 864e5).length, m = new Date(); m.setDate(1); m.setHours(0, 0, 0, 0); const per = {};
+        rooms.forEach(r => (r.doneList || []).forEach(s => { if(D(s.at) >= m){ const p = per[r.assistant] = per[r.assistant] || { n: 0, min: 0, miss: 0 }; if(s.came){ p.n++; p.min += s.min; } else p.miss++; } })); const done = Object.values(per).reduce((a, p) => a + p.n, 0), noLink = op.filter(r => r.next && !r.next.link).length;
+        h += `<div class="admin-actions" style="margin-bottom:14px"><button type="button" class="btn btn-primary" data-new>+ New private chat</button></div><div class="mk-t"><div><b>${op.length}</b><span>Open chats</span></div><div><b>${wk}</b><span>Sessions in the next 7 days</span></div><div><b style="color:#2fa46c">${done}</b><span>Done this month</span></div><div><b style="color:${noLink ? '#e5484d' : ''}">${noLink}</b><span>Sessions without a link</span></div></div>`;
+        h += `<div class="mk-ch">${[['best', 'Best 10'], ['open', `Chats (${op.length})`], ['closed', 'Closed'], ['per', 'By assistant']].map(v => `<button type="button" data-fl="${v[0]}" class="${filter === v[0] ? 'on' : ''}">${v[1]}</button>`).join('')}</div>`;
+        if(filter === 'best'){
+          const B = (best || []).slice(0, 10); root.innerHTML = h + (!best ? '<div class="ps-e">Loading…</div>' : !B.length ? '<div class="ps-e">No results yet. The list is ready after students finish some homework.</div>' : `<div class="ps-box ps-p"><h3>Best 10 for effort</h3><p class="ps-hp">Homework finished, on time, every question answered, and retakes done, in the last 30 days.</p>${B.map((x, i) => `<div class="ps-b"><u>${i + 1}</u><b>${esc(nm(x.name))}${x.rooms.length ? `<small>With ${esc(x.rooms.map(k => nm(k.a)).join(', '))}</small>` : ''}</b><button type="button" class="ps-why" data-why="${esc(x.name)}" aria-expanded="${why === x.name}">Why?</button>${x.rooms.length ? `<button type="button" class="btn btn-ghost" data-r="${x.rooms[0].id}">Open chat</button>` : `<button type="button" class="btn btn-primary" data-as="${esc(x.name)}">Assign</button>`}${why === x.name ? `<p>${[`Finished ${x.done} of ${x.hw} homework`, `${x.ontime} on time`, `Answered ${x.answered == null ? 0 : x.answered}% of the questions`, x.retakes ? `Retakes: ${x.retakes_done} of ${x.retakes} done` : 'No retakes needed'].map(t => `<span>${t}</span>`).join('')}</p>` : ''}</div>`).join('')}</div>`); return;
+        }
+        if(filter === 'per'){ const P = Object.entries(per).sort((a, b) => b[1].n - a[1].n); root.innerHTML = h + (P.length ? P.map(([a, p]) => `<div class="ps-l" style="cursor:default"><span class="ps-av">${esc(a.trim()[0] || '?')}</span><span><b>${esc(a)}</b><small>${(h => `${h} ${h === 1 ? 'hour' : 'hours'}`)(Math.round(p.min / 6) / 10)} this month${p.miss ? `. Student did not come: ${p.miss}` : ''}</small></span><b>${p.n} ${p.n === 1 ? 'session' : 'sessions'}</b></div>`).join('') : '<div class="ps-e">No finished sessions this month.</div>'); return; }
+      }
+      h += L.map(r => `<button type="button" class="ps-l ${r.open ? '' : 'off'}" data-r="${r.id}"><span class="ps-av">${esc((other(r) || '?').trim()[0] || '?')}</span><span><b>${role === 'admin' ? `${esc(nm(r.student))} with ${esc(nm(r.assistant))}` : esc(other(r))}</b><small class="n">${r.next ? `📅 ${when(r.next.starts_at)}${r.next.link ? '' : ', no link yet'}` : 'No session set yet'}</small>${r.last ? `<small dir="auto">${esc(nm(r.last.name))}: ${esc(r.last.body)}</small>` : ''}</span>${r.unread ? `<span class="ps-u">${r.unread}</span>` : `<span style="color:var(--muted);font-size:.84rem">${r.done ? `${r.done} done` : ''}</span>`}</button>`).join('') || `<div class="ps-e">${role === 'admin' ? (filter === 'open' ? 'No private chats yet. Choose a student from “Best 10” and press Assign.' : 'No closed chats.') : role === 'assistant' ? 'You have no private students yet. Mr. Mohamed Ibrahim will add them.' : 'No private sessions yet.'}</div>`;
+      root.innerHTML = h;
+    }
+    async function open(id, v){ view = v || 'chat'; sig = ''; root.innerHTML = '<div class="ps-e">Loading…</div>'; room = { id }; await pull(true); }
+    async function pull(first){ const k = ++seq, id = room && room.id; if(!id) return; try{ const r = await call(role, 'room', { id }); if(k !== seq || !room || room.id !== id) return; if(r.error) throw new Error(r.error); take(r, first); }catch(e){ console.warn(e); if(first && k === seq) fail(String(e.message) === 'closed' ? 'This chat is closed.' : 'Could not open the chat. Check your internet.'); } }
+    function take(r, first){ const s = JSON.stringify(r); room = r; if(s === sig) return; const f = !sig; sig = s; drawRoom(f || first); if(rooms){ const x = rooms.find(y => y.id === r.id); if(x){ x.unread = 0; badge(role, rooms); } } if(role === 'student') card(rooms || [], r); }
+    const act = async (a, p) => { seq++; const r = await call(role, a, { id: room.id, ...p }); if(r.error) return r; seq++; take(r); return r; };
+    function sess(s, small){
+      const old = s.status !== 'set', late = !old && TO(s) < Date.now(), L = (s.lessons || []).map(esc).join(', '), link = safe(s.link);
+      return `<div class="ps-s ${small ? 'sm' : ''} ${old ? 'old' : ''}"><h4>${old ? '' : '📅 '}${when(s.starts_at)}</h4><p>${s.minutes} minutes${L ? `<br>Lessons: ${L}` : ''}${s.status === 'done' ? `<br>${s.came ? '✓ Done' : 'Student did not come'}` : s.status === 'cancelled' ? '<br>Cancelled' : ''}</p>${old ? '' : link ? `<a class="btn btn-primary" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Join the session</a>` : `<p><b>${staff ? 'Add the link so the student can join.' : 'The link will be here before the session.'}</b></p>`}${!old && staff && !small ? `<div class="ps-x">${late || D(s.starts_at) < Date.now() ? `<button type="button" data-fin="${s.id}">✓ Finish</button>` : ''}<button type="button" data-ed="${s.id}">Change</button><button type="button" data-can="${s.id}">Cancel</button></div>` : ''}</div>`;
+    }
+    const file = (f, rm) => `<div class="ps-fl"><i aria-hidden="true">${f.t === 'rec' ? '🎬' : '📄'}</i><span><b dir="auto">${esc(f.name)}</b><small>${f.t === 'rec' ? 'Recording' : 'Notes'}${(x => x ? `, session of ${D(x.starts_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : '')(room.sessions.find(x => x.id === f.sid))}</small></span>${safe(f.url) ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${f.t === 'rec' ? 'Watch' : 'Open'}</a>` : ''}${rm ? `<button type="button" class="ps-rm" data-uf="${f.mid}" aria-label="Remove ${esc(f.name)}">✕</button>` : ''}</div>`;
+    function drawRoom(toEnd){
+      const box = root.querySelector('.ps-ms'), atEnd = toEnd || !box || box.scrollHeight - box.scrollTop - box.clientHeight < 90, top = box ? box.scrollTop : 0, ta = root.querySelector('.ps-w textarea'), draft = ta ? ta.value : '', foc = ta && document.activeElement === ta, r = room;
+      const up = r.sessions.filter(s => s.status === 'set'), old = r.sessions.filter(s => s.status === 'done').reverse(), by = {}; r.sessions.forEach(s => by[s.id] = s); let last = '';
+      root.dataset.v = view;
+      const msgs = r.msgs.map(m => { const d = day(m.at), sep = d !== last ? `<div class="ps-day">${d === day(Date.now()) ? 'Today' : d}</div>` : ''; last = d; const me = m.who === role;
+        return sep + (m.kind === 'event' ? `<div class="ps-ev" dir="auto">${esc(me ? 'You' : nm(m.name))} ${esc(m.body)}</div>` : m.kind === 'session' ? (by[m.body] ? `<div class="ps-ev">${esc(me ? 'You' : nm(m.name))} set a session</div>${sess(by[m.body], true)}` : '') : m.kind === 'file' ? (f => f ? `<div class="ps-ev">${esc(me ? 'You' : nm(m.name))} attached ${f.t === 'rec' ? 'a recording' : 'notes'}</div><div class="ps-fc">${file(f)}</div>` : '')(r.files.find(f => f.mid === m.id)) : `<div class="ps-m ${me ? 'me' : ''} ${m.who === 'admin' ? 'adm' : ''}">${me ? '' : `<i>${esc(nm(m.name))}</i>`}<div dir="auto">${text(m.body)}</div><time>${clock(m.at)}</time></div>`); }).join('');
+      root.innerHTML = `<div class="ps-h">${role === 'student' && rooms && rooms.length === 1 ? '' : '<button type="button" data-back aria-label="All chats">←</button>'}<div><b>${role === 'admin' ? `${esc(nm(r.student))} with ${esc(nm(r.assistant))}` : esc(other(r))}</b><small>${role === 'student' ? 'Your private assistant' : esc(r.course || '')}${r.open ? '' : ' · Closed'}</small></div>${role === 'admin' ? `<button type="button" style="width:auto;padding:0 14px;font-size:.88rem;font-weight:600" data-op="${r.open ? '' : '1'}">${r.open ? 'Close chat' : 'Open again'}</button>` : ''}</div>
+        <div class="ps-tabs"><button type="button" data-v="chat" class="${view === 'chat' ? 'on' : ''}">Chat</button><button type="button" data-v="info" class="${view === 'info' ? 'on' : ''}">Sessions and lessons</button></div>
+        <div class="ps-g"><div class="ps-box ps-chat"><div class="ps-eye">${role === 'admin' ? 'You see everything here. If you write, both of them see it.' : 'Mr. Mohamed Ibrahim can see this chat.'}</div><div class="ps-ms">${msgs}</div><div class="ps-er" role="alert"></div>${r.open ? `<div class="ps-w"><textarea maxlength="2000" rows="1" dir="auto" placeholder="Write a message" aria-label="Write a message"></textarea><button type="button" class="btn btn-primary" data-send>Send</button></div>` : ''}</div>
+        <div class="ps-side"><div class="ps-box ps-p"><h3>Next session${staff && r.open ? '<button type="button" data-set>+ Set a session</button>' : ''}</h3>${up.length ? up.map(s => sess(s)).join('<div style="height:10px"></div>') : `<p style="margin:0;color:var(--muted);line-height:1.5">${staff ? 'No session yet. Agree on a time in the chat, then set it here.' : 'No session yet. Write in the chat which times suit you.'}</p>`}</div>
+        <div class="ps-box ps-p"><h3>Lessons${r.open ? `<button type="button" data-les>+ ${staff ? 'Add' : 'Ask for a lesson'}</button>` : ''}</h3>${r.lessons.length ? r.lessons.map(l => `<div class="ps-le ${l.done ? 'd' : ''}">${staff && r.open ? `<button type="button" class="ps-c ${l.done ? 'on' : ''}" data-dn="${esc(l.n)}" aria-label="${l.done ? 'Done' : 'Mark as done'}: ${esc(l.n)}">${l.done ? '✓' : ''}</button>` : `<i class="ps-c ${l.done ? 'on' : ''}" style="font-style:normal">${l.done ? '✓' : ''}</i>`}<span>${esc(l.n)}${l.by === 'student' ? `<small>${staff ? 'The student asked for it' : 'You asked for it'}</small>` : ''}</span>${r.open && !l.done && (staff || l.by === 'student') ? `<button type="button" class="ps-rm" data-rm="${esc(l.n)}" aria-label="Remove ${esc(l.n)}">✕</button>` : '<i></i>'}</div>`).join('') : `<p style="margin:0;color:var(--muted);line-height:1.5">${staff ? 'Add the lessons you will explain.' : 'Choose the lessons you want to study.'}</p>`}</div>
+        ${staff || r.files.length ? `<div class="ps-box ps-p"><h3>Notes and recordings${staff && r.open ? '<button type="button" data-at>+ Attach</button>' : ''}</h3>${r.files.length ? r.files.map(f => file(f, staff && r.open)).join('') : '<p style="margin:0;color:var(--muted);line-height:1.5">Attach your notes or the recording, and the student finds them here.</p>'}</div>` : ''}
+        ${old.length ? `<div class="ps-box ps-p"><h3>Finished sessions (${old.length})</h3>${old.map(s => `<div class="ps-old"><b><span>${D(s.starts_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${clock(s.starts_at)}</span><span style="color:${s.came ? '#2fa46c' : '#e5484d'}">${s.came ? '✓ Done' : 'Did not come'}</span></b><p>${esc((s.lessons || []).join(', '))}</p>${s.note ? `<p dir="auto">${esc(s.note)}</p>` : ''}</div>`).join('')}</div>` : ''}</div></div>`;
+      const b2 = root.querySelector('.ps-ms'); b2.scrollTop = atEnd ? b2.scrollHeight : top; const t2 = root.querySelector('.ps-w textarea'); if(t2){ t2.value = draft; if(foc) t2.focus({ preventScroll: true }); }
+    }
+    async function send(){ const t = root.querySelector('.ps-w textarea'), b = root.querySelector('[data-send]'), v = t.value.trim(), er = root.querySelector('.ps-er'); if(!v || b.disabled) return; b.disabled = true; er.textContent = ''; t.value = ''; try{ const r = await act('send', { body: v }); if(r.error) throw new Error(r.error); const m = root.querySelector('.ps-ms'); m.scrollTop = m.scrollHeight; const n = root.querySelector('.ps-w textarea'); if(n) n.focus({ preventScroll: true }); }catch(e){ const n = root.querySelector('.ps-w textarea'); if(n && !n.value) n.value = v; const x = root.querySelector('.ps-er'); if(x) x.textContent = 'Not sent. Check your internet and press Send again.'; } const c = root.querySelector('[data-send]'); if(c) c.disabled = false; }
+    const pad = n => String(n).padStart(2, '0');
+    async function setSession(s){
+      const d = s ? D(s.starts_at) : new Date(Date.now() + 864e5), all = [...new Set([...room.lessons.filter(l => !l.done).map(l => l.n), ...(s ? s.lessons : [])])], more = (await lessonNames(room.course).catch(() => [])).filter(n => !all.includes(n));
+      const o = dialog(s ? 'Change the session' : 'Set a session', `<div class="ps-2"><label>Day<input type="date" id="psD" value="${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}"></label><label>Time<input type="time" id="psT" value="${s ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '20:00'}"></label></div><span class="ps-lb">How long?</span><div class="ps-k" id="psM" data-one>${[30, 45, 60, 90, 120].map(m => `<button type="button" data-n="${m}" aria-pressed="${m === (s ? s.minutes : 60)}">${m} min</button>`).join('')}</div><label>Zoom or Meet link <small>(you can add it later)</small><input type="url" id="psL" inputmode="url" placeholder="https://" value="${esc(s && s.link || '')}"></label><label>Lessons<input type="search" id="psQ" placeholder="Search for a lesson"></label><div class="ps-k" id="psN">${all.map(n => chip(n, s ? s.lessons.includes(n) : false)).join('')}${more.map(n => chip(n, false)).join('')}</div>`, 'Save session', async o => {
+        const t = new Date(`${o.querySelector('#psD').value}T${o.querySelector('#psT').value}`), link = o.querySelector('#psL').value.trim(); if(isNaN(t)) return 'Choose the day and the time.'; if(!s && t < Date.now() - 36e5) return 'This time has passed. Choose another one.'; if(link && !safe(link)) return 'The link must start with https://';
+        const r = await act('session', { sid: s ? s.id : null, starts_at: t.toISOString(), minutes: +on(o, '#psM')[0] || 60, link, lessons: on(o, '#psN') }); return r.error ? 'Could not save this session. Open the chat again and retry.' : '';
+      }); finder(o, '#psQ', '#psN');
+    }
+    async function addLessons(){ const have = room.lessons.map(l => l.n), all = (await lessonNames(room.course)).filter(n => !have.includes(n)), o = dialog(staff ? 'Add lessons' : 'Which lessons do you want?', `<label>Lessons<input type="search" id="psQ" placeholder="Search for a lesson"></label><div class="ps-k" id="psN" style="max-height:44vh">${all.map(n => chip(n)).join('')}</div>`, staff ? 'Add lessons' : 'Send to my assistant', async o => { const l = on(o, '#psN'); if(!l.length) return 'Choose a lesson first.'; const r = await act('lessons', { op: 'add', names: l }); return r.error ? 'Could not save.' : ''; }); finder(o, '#psQ', '#psN'); }
+    function finish(s){ dialog('Finish the session', `<span class="ps-lb">Did the student come?</span><div class="ps-k" id="psC" data-one>${chip('Yes', true)}${chip('No')}</div>${s.lessons.length ? `<span class="ps-lb">Which lessons are finished?</span><div class="ps-k" id="psN">${s.lessons.map(n => chip(n, true)).join('')}</div>` : ''}<label>Comment <small>(the student and Mr. Mohamed see it)</small><textarea id="psO" rows="3" dir="auto" maxlength="1000"></textarea></label>`, 'Finish session', async o => { const came = on(o, '#psC')[0] === 'Yes'; const r = await act('finish', { sid: s.id, came, covered: came ? on(o, '#psN') : [], note: o.querySelector('#psO').value }); return r.error ? 'Could not save.' : ''; }); }
+    function attach(){
+      const past = room.sessions.filter(x => x.status !== 'cancelled' && D(x.starts_at) < Date.now() + 36e5).reverse().slice(0, 6); let sent = 0;
+      const o = dialog('Attach notes or a recording', `<div class="ps-k" id="psY" data-one>${chip('Notes', true)}${chip('Recording')}</div><div id="psUp"><label>PDF or photos<input type="file" id="psF" multiple accept="application/pdf,image/*"></label></div><div id="psRe" hidden><label>Link of the recording <small>(YouTube, Drive or Zoom)</small><input type="url" id="psL" inputmode="url" placeholder="https://"></label></div><label>Name <small>(optional)</small><input type="text" id="psNm" maxlength="120" dir="auto" placeholder="Example: Quadratics notes"></label>${past.length ? `<span class="ps-lb">Which session?</span><div class="ps-k" id="psW" data-one>${past.map((x, i) => `<button type="button" data-n="${x.id}" aria-pressed="${i === 0}">${D(x.starts_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${clock(x.starts_at)}</button>`).join('')}</div>` : ''}`, 'Attach', async o => {
+        const rec = on(o, '#psY')[0] === 'Recording', name = o.querySelector('#psNm').value.trim(), sid = (past.length && on(o, '#psW')[0]) || null, b = o.querySelector('[data-yes]');
+        if(rec){ const url = o.querySelector('#psL').value.trim(); if(!safe(url)) return 'The link must start with https://'; const r = await act('file', { t: 'rec', name: name || 'Session recording', url, sid }); return r.error ? 'Could not save.' : ''; }
+        const L = [...o.querySelector('#psF').files]; if(!L.length) return 'Choose a PDF or photos first.'; if(L.length > 10) return 'Choose up to 10 files at a time.';
+        for(const f of L){ if(!(f.type === 'application/pdf' || /^image\/(jpe?g|png|webp|heic|heif)$/i.test(f.type))) return `“${f.name}” is not a PDF or a photo.`; if(f.size > 40 * 1048576) return `“${f.name}” is bigger than 40 MB. Make it smaller first.`; }
+        try{ for(let i = sent; i < L.length; i++){ b.textContent = L.length > 1 ? `Uploading ${i + 1} of ${L.length}…` : 'Uploading…'; const f = L[i], ext = f.type === 'application/pdf' ? 'pdf' : f.type.split('/')[1].toLowerCase().replace('jpeg', 'jpg'), url = await uploadMistakeAnswerFile(f, ext, f.type), r = await act('file', { t: 'notes', name: name ? name + (L.length > 1 ? ` ${i + 1}` : '') : f.name.replace(/\.[a-z0-9]+$/i, ''), url, sid }); if(r.error) throw new Error(r.error); sent = i + 1; } return ''; }
+        catch(x){ console.warn(x); return sent ? `${sent} of ${L.length} uploaded. Press Attach to send the rest.` : 'Could not upload. Check your internet and try again.'; } finally{ b.textContent = 'Attach'; }
+      });
+      o.querySelector('#psY').addEventListener('click', () => setTimeout(() => { const rec = on(o, '#psY')[0] === 'Recording'; o.querySelector('#psUp').hidden = rec; o.querySelector('#psRe').hidden = !rec; })); o.querySelector('#psF').addEventListener('change', () => { sent = 0; });
+    }
+    async function create(who){
+      const [st, as] = await Promise.all([who ? [] : fetchStudentsForCurrentAdmin(), dbGetAll('assistants')]), pos = {}; (best || []).forEach((x, i) => { pos[N(x.name)] = i; });
+      const P = u => pos[N(u)] === undefined ? 999 : pos[N(u)], S = st.filter(s => s.status === 'approved').map(s => s.username).sort((a, b) => P(a) - P(b) || N(a).localeCompare(N(b))), A = as.filter(a => a.status === 'approved').map(a => a.username).sort((a, b) => N(a).localeCompare(N(b)));
+      const o = dialog(who ? `Assign an assistant to ${esc(nm(who))}` : 'New private chat', `${who ? '' : `<label>Student <small>(best effort first)</small><input type="search" id="psQ" placeholder="Search for a student"></label><div class="ps-k" id="psA" data-one>${S.map(u => chip(u)).join('')}</div>`}<span class="ps-lb">Assistant</span><div class="ps-k" id="psB" data-one>${A.map(u => chip(u)).join('')}</div>`, who ? 'Assign' : 'Open the chat', async o => { const s = who || on(o, '#psA')[0], a = on(o, '#psB')[0]; if(!s) return 'Choose a student.'; if(!a) return 'Choose an assistant.'; const r = await call('admin', 'create', { student: s, assistant: a }); if(r.error) return 'Could not open the chat.'; rooms = null; best = null; if(who) await list(); else { filter = 'open'; await open(r.id); } return ''; }); if(!who) finder(o, '#psQ', '#psA');
+    }
+    root.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if(!b) return; const d = b.dataset, S = id => room.sessions.find(s => s.id === id);
+      try{
+        if(d.again !== undefined) return room && room.id ? open(room.id) : list(); if(d.r) return open(d.r); if(d.back !== undefined){ room = null; return list(); } if(d.fl){ filter = d.fl; return drawList(); } if(d.why !== undefined){ why = why === d.why ? '' : d.why; return drawList(); } if(d.new !== undefined || d.as){ b.disabled = true; await create(d.as); b.disabled = false; return; }
+        if(d.v){ view = d.v; return drawRoom(true); } if(d.send !== undefined) return send(); if(d.set !== undefined) return setSession(); if(d.ed) return setSession(S(d.ed)); if(d.fin) return finish(S(d.fin)); if(d.les !== undefined) return addLessons();
+        if(d.at !== undefined) return attach(); if(d.uf){ if(confirm('Remove this file? The student will not see it any more.')) await act('unfile', { mid: d.uf }); return; }
+        if(d.can){ if(confirm('Cancel this session?')) await act('cancel', { sid: d.can }); return; } if(d.rm){ await act('lessons', { op: 'del', names: [d.rm] }); return; } if(d.dn){ await act('lessons', { op: 'done', names: [d.dn], on: !b.classList.contains('on') }); return; }
+        if(d.op !== undefined){ if(!d.op && !confirm('Close this chat? The student and the assistant will not see it any more. You will still see it under Closed.')) return; await act('open', { on: !!d.op }); rooms = null; }
+      }catch(x){ console.warn(x); alert('Could not save. Check your internet and try again.'); b.disabled = false; }
+    });
+    root.addEventListener('keydown', e => { if(e.target.matches('.ps-w textarea') && e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches){ e.preventDefault(); send(); } });
+    return { show(id){ alive = true; room = null; if(id) open(id); else list(); clearInterval(timer); timer = setInterval(() => { if(!alive || document.hidden || !root.offsetHeight || document.querySelector('.ps-d')) return; room && room.id ? pull() : rooms && call(role, 'list').then(l => { if(!room){ rooms = l; badge(role, l); drawList(); } }).catch(() => {}); }, 6000); }, hide(){ alive = false; clearInterval(timer); }, reset(){ rooms = null; room = null; sig = ''; root.innerHTML = ''; } };
+  }
+
+  // Badges, and the student's card on Overview
+  const tab = document.querySelector('.dash-tab-btn[data-dashtab="tabPrivate"]'), adm = document.querySelector('.admin-tab[data-tab="privatePanel"]'), launch = [];
+  function badge(role, l){ const n = l.reduce((a, r) => a + (r.open !== false ? r.unread : 0), 0); if(role === 'student'){ tab.style.display = l.length ? '' : 'none'; tab.querySelector('span').textContent = n || ''; tab.querySelector('span').hidden = !n; card(l); } else if(role === 'assistant') { launch.forEach(b => { const s = b.querySelector('span'); s.textContent = n; s.hidden = !n; }); home(l); } }
+  // The assistant's home page: who was assigned to them, what is next, what needs an answer.
+  const homes = [['assistantDashModal', '.admin-actions'], ['coordDesk', '.cd-tabs'], ['tutorDesk', '.cd-tabs']].map(([id, sel]) => { const t = $(id).querySelector(sel), d = document.createElement('div'); d.className = 'ps ps-home'; d.hidden = true; t.before(d); d.addEventListener('click', e => { const b = e.target.closest('[data-h]'); if(b) openStaff(b.dataset.h); }); return d; });
+  function home(l){
+    const L = l.slice().sort((a, b) => b.unread - a.unread || (a.next ? D(a.next.starts_at) : 9e15) - (b.next ? D(b.next.starts_at) : 9e15)).slice(0, 4);
+    homes.forEach(d => { d.hidden = !l.length; d.innerHTML = `<h4>🤝 Your private students</h4>${L.map(r => { const fresh = !r.next && !r.done && r.last && / opened /.test(' ' + r.last.body); return `<button type="button" data-h="${r.id}"><span><b>${esc(nm(r.student))}</b><small>${fresh ? 'New. Say hello and agree on the lessons and the time' : r.next ? `📅 ${when(r.next.starts_at)}${r.next.link ? '' : '. Add the link'}` : 'No session set yet'}</small></span>${r.unread ? `<i class="ps-u">${r.unread}</i>` : ''}<em>Open →</em></button>`; }).join('')}${l.length > 4 ? `<button type="button" data-h=""><span><b>All ${l.length} students</b></span><em>Open →</em></button>` : ''}`; });
+  }
+  const ov = document.createElement('div'); ov.className = 'ps'; ov.hidden = true; ov.style.marginBottom = '22px'; { const t = $('ovToday'); if(t) t.before(ov); }
+  function card(l, full){
+    const nx = l.map(r => full && full.id === r.id ? { ...r, next: full.sessions.filter(s => s.status === 'set')[0] || null, unread: 0 } : r).filter(r => r.next && TO(r.next) > Date.now()).sort((a, b) => D(a.next.starts_at) - D(b.next.starts_at))[0]; ov.hidden = !nx; if(!nx) return;
+    ov.innerHTML = `<div class="ps-s"><h4>Private session with ${esc(nx.assistant)}</h4><p>📅 ${when(nx.next.starts_at)}${nx.next.lessons.length ? `<br>Lessons: ${nx.next.lessons.map(esc).join(', ')}` : ''}</p><div class="ps-x">${safe(nx.next.link) ? `<a class="btn btn-primary" style="margin:0;flex:1.4" href="${esc(nx.next.link)}" target="_blank" rel="noopener noreferrer">Join the session</a>` : ''}<button type="button" data-go>Open chat</button></div></div>`;
+  }
+  ov.addEventListener('click', e => { if(e.target.closest('[data-go]')) tab.click(); });
+
+  const S = App($('psStudent'), 'student'), A = App($('psAdmin'), 'admin'), T = App($('psStaff'), 'assistant'), over = $('psOver');
+  tab.addEventListener('click', () => S.show()); adm.addEventListener('click', () => A.show());
+  const shut = () => { if(over.hidden) return; over.hidden = true; T.hide(); document.body.style.overflow = ''; if($('assistantDashModal').classList.contains('open')) $('asdShowProgressBtn').click(); quiet(); };
+  const openStaff = id => { if(!currentAssistantAccount) return; over.hidden = false; T.reset(); T.show(typeof id === 'string' ? id : ''); };
+  $('psOut').addEventListener('click', shut); addEventListener('popstate', shut);
+  ['psAsdBtn', 'psCdBtn', 'psTdBtn'].forEach(id => { const b = $(id); launch.push(b); b.addEventListener('click', openStaff); });
+  // Quiet check once a minute for new messages
+  let who = '';
+  async function quiet(){
+    if(document.hidden) return; try{
+      if(currentStudent && !currentAssistantAccount && !currentAdminRole){ const u = N(currentStudent.username); if(u !== who){ who = u; S.reset(); tab.style.display = 'none'; ov.hidden = true; } if(!$('psStudent').offsetHeight) badge('student', await call('student', 'list')); }
+      else if(currentAssistantAccount && over.hidden) badge('assistant', await call('assistant', 'list'));
+      else if(!currentStudent){ who = ''; tab.style.display = 'none'; ov.hidden = true; }
+    }catch(e){ console.warn('private sessions', e); }
+  }
+  const si = window.applySignedInState; window.applySignedInState = function(...a){ const r = si.apply(this, a); setTimeout(quiet, 900); return r; };
+  ['openCoordDesk', 'openTutorDesk', 'openAssistantDashboard'].forEach(f => { const o = window[f]; if(typeof o === 'function') window[f] = async function(...a){ const r = await o.apply(this, a); quiet(); return r; }; });
+  setInterval(quiet, 60000); setTimeout(quiet, 3000);
 })();
 </script>
 </body>
