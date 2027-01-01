@@ -6620,6 +6620,7 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <button class="admin-tab" data-tab="examsPanel" data-roles="admin,act-admin">Exams &amp; Questions</button>
       <button class="admin-tab" data-tab="studentsPanel" data-roles="admin,assistant,act-admin">Students</button>
       <button class="admin-tab" data-tab="homeworkPanel" data-roles="admin,assistant,act-admin">Homework</button>
+      <button class="admin-tab" data-tab="courseFeedbackPanel" data-roles="admin">⭐ Course feedback</button>
       <button class="admin-tab" data-tab="strikesPanel" data-roles="admin">⚠️ Strikes</button>
       <button class="admin-tab" data-tab="mocksPanel" data-roles="admin">🎯 Mock results</button>
       <button class="admin-tab" data-tab="weeklyPanel" data-roles="admin,assistant,act-admin">💪 Weekly practice</button>
@@ -6776,6 +6777,11 @@ if ((globalThis as any).Deno?.serve && !(globalThis as any).__PARENT_REPORTS_TES
       <div class="admin-note">Every Saturday each student gets up to 5 weak points from their mocks and exams, 8 questions each. A weak point is finished at 75%. Tap a student to see the skills and send a message.</div>
       <div class="admin-actions"><button type="button" class="btn btn-primary" id="waGroup">📋 Message for the class group</button><button type="button" class="btn btn-ghost" id="waRefresh">Refresh</button></div>
       <div id="waBody"></div>
+    </div>
+
+    <div class="admin-panel" id="courseFeedbackPanel">
+      <div class="admin-note">What your students say about the course, and the lessons they don't know. Each student is asked once per course, after their first 7 days.</div>
+      <div id="cfBody"></div>
     </div>
 
     <div class="admin-panel" id="strikesPanel">
@@ -34285,7 +34291,7 @@ function scWire(){
     if(!dash || !tabsBox) return;
     const GROUPS = [
       ['Home', ['adminOverviewPanel']],
-      ['Students', ['studentsPanel','homeworkPanel','weeklyPanel','mocksPanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
+      ['Students', ['studentsPanel','homeworkPanel','weeklyPanel','mocksPanel','courseFeedbackPanel','strikesPanel','answerMistakesPanel','mistakesPanel','asksPanel','retakesPanel','reviewsPanel','weeklyUpdatesPanel','parentMeetingPanel','leaderboardPanel','competitionsPanel']],
       ['Teaching', ['examsPanel','skillsPanel','plansPanel','sessionsPanel','spdfPanel','booksPanel','coursesPanel','questionAnalyticsPanel']],
       ['Parents & messages', ['waInboxPanel','aiReportsPanel','announcementsPanel','zoomChatPanel']],
       ['Money', ['paymentsPanel','financialPanel']],
@@ -35531,7 +35537,7 @@ html.is-app #adminGate .btn{width:100%;height:54px;border-radius:16px;justify-co
   });
   const BLUE = '#4c6fff', TEAL = '#0e9f9a', ORANGE = '#f0762b', GREEN = '#12a150', PURPLE = '#a24cf0', PINK = '#d6409f', RED = '#e5484d', GREY = '#5b6b8c';
   const GC = { Home: BLUE, Students: BLUE, Teaching: TEAL, 'Parents & messages': ORANGE, Money: GREEN, Team: PURPLE, Website: PINK, More: GREY };
-  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', weeklyPanel:'aim', mocksPanel:'exam', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
+  const AI = { adminOverviewPanel:'home', strikesPanel:'clock', weeklyPanel:'aim', courseFeedbackPanel:'star', mocksPanel:'exam', studentsPanel:'users', homeworkPanel:'hw', answerMistakesPanel:'chat', mistakesPanel:'miss', asksPanel:'ask', retakesPanel:'loop', reviewsPanel:'star', weeklyUpdatesPanel:'list', parentMeetingPanel:'users', leaderboardPanel:'cup', competitionsPanel:'medal',
     examsPanel:'exam', skillsPanel:'skill', plansPanel:'plan', sessionsPanel:'plan', spdfPanel:'pdf', booksPanel:'book', coursesPanel:'cap', questionAnalyticsPanel:'graph', waInboxPanel:'inbox', aiReportsPanel:'spark', announcementsPanel:'horn', zoomChatPanel:'zoom',
     paymentsPanel:'pay', financialPanel:'coins', assistantAcctsPanel:'users', assistantActivityPanel:'bars', qualityPanel:'medal', showcasePanel:'rec', ideasPanel:'bulb' };
   const shown = b => b && b.style.display !== 'none' && !b.hidden;
@@ -36641,7 +36647,7 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
     const s = now, x = s && s.list.find(y => !y.done); if(!x || !currentStudent) return;
     const key = 'mi-weekly-day:' + N(currentStudent.username), day = keyOf(new Date());
     try{ if(localStorage.getItem(key) === day) return; }catch(e){ return; }
-    if(s.tried === day) return;
+    if(s.tried === day || window.__cfDue) return;
     const busy = [...document.querySelectorAll('.modal-overlay.open,.ep-ov,.ep-pad,.pdfv,.blank-check,[role=dialog]')].some(m => { const c = getComputedStyle(m); return m.offsetHeight > 0 && c.visibility !== 'hidden' && c.opacity !== '0' && c.pointerEvents !== 'none'; });
     if(busy || document.hidden || !$('tabOverview').classList.contains('active')) return;
     try{ localStorage.setItem(key, day); }catch(e){}
@@ -36739,6 +36745,194 @@ html.xmas:has(.hx-hero:not([style*="none"])) .xm-pub{position:absolute;left:0;ri
   $('waGroup').addEventListener('click', () => { if(rows.length) message(); });
   $('waRefresh').addEventListener('click', () => render(true));
   document.querySelector('.admin-tab[data-tab="weeklyPanel"]').addEventListener('click', () => { raw = null; render(); });
+})();
+</script>
+<!-- ============ COURSE FEEDBACK (student form + admin page) ============ -->
+<style>
+.cf-o{position:fixed;inset:0;z-index:905;background:rgba(5,8,20,.74);display:grid;place-items:center;padding:14px}.cf-o *{box-sizing:border-box}
+.cf-b{width:min(600px,100%);max-height:calc(100dvh - 28px);display:flex;flex-direction:column;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.cf-t{padding:20px 22px 16px;color:#fff;background:linear-gradient(120deg,var(--grad-a),var(--grad-b))}.cf-t h3{margin:0;font-size:1.3rem;line-height:1.25}.cf-t p{margin:6px 0 0;font-size:.92rem;line-height:1.45}
+.cf-g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px}.cf-g i{height:6px;border-radius:9px;background:rgba(255,255,255,.35)}.cf-g i.on{background:#fff}
+.cf-m{padding:8px 22px 14px;overflow-y:auto;flex:1;min-height:0}
+.cf-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.cf-r:last-child{border:0}.cf-r b{font-size:1rem;line-height:1.3}.cf-r.miss b{color:var(--ember)}
+.cf-s{display:flex}.cf-s button{width:42px;height:44px;border:0;background:none;padding:0;font-size:2rem;line-height:1;color:var(--muted);opacity:.45;cursor:pointer}.cf-s button.on{color:#f5a524;opacity:1}.cf-s button:focus-visible{outline:2px solid var(--signal);border-radius:8px}
+.cf-n{grid-column:1/-1;justify-self:end;border:0;background:none;color:var(--muted);font:inherit;font-size:.82rem;text-decoration:underline;text-underline-offset:3px;min-height:32px;padding:4px 6px;cursor:pointer}.cf-n.on{color:var(--text);font-weight:700;text-decoration:none}
+.cf-q{width:100%;margin:12px 0 4px;padding:13px 14px;border-radius:13px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font:inherit;font-size:1rem}
+.cf-h{margin:16px 0 9px;font-size:.92rem;font-weight:700;color:var(--muted)}.cf-h.w{color:var(--ember)}
+.cf-c{display:flex;flex-wrap:wrap;gap:8px}.cf-c button{border:1.5px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:12px;padding:10px 13px;min-height:44px;font:inherit;font-size:.92rem;font-weight:600;text-align:left;cursor:pointer;overflow-wrap:anywhere}.cf-c button::first-letter{text-transform:uppercase}.cf-c button[aria-pressed=true]{background:var(--signal);border-color:var(--signal);color:#fff}
+.cf-m textarea{width:100%;min-height:150px;margin-top:8px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font:inherit;font-size:1rem;line-height:1.55;resize:vertical}.cf-l{display:block;margin-top:14px;font-weight:700}
+.cf-f{padding:14px 22px 18px;border-top:1px solid var(--line)}.cf-f p{margin:0 0 10px;font-size:.88rem;color:var(--muted);min-height:1.3em}.cf-f p.err{color:var(--ember);font-weight:600}.cf-f div{display:flex;gap:10px}.cf-f .btn{min-height:50px;flex:1}.cf-f .btn-ghost{flex:0 0 auto}
+.cf-rate{display:grid;gap:12px}.cf-rate div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:baseline;font-size:.94rem}.cf-rate u{grid-column:1/-1;display:block;height:8px;border-radius:9px;background:var(--panel-2);overflow:hidden}.cf-rate u i{display:block;height:100%;border-radius:9px}
+.cf-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:0 0 14px}.cf-card>h4{margin:0 0 12px;font-size:1.06rem}.cf-say{white-space:pre-line;overflow-wrap:anywhere;margin:0 0 12px;line-height:1.55}
+@media(max-width:560px){.cf-o{padding:0;place-items:end stretch}.cf-b{width:100%;max-height:94dvh;border-radius:22px 22px 0 0}.cf-t,.cf-m,.cf-f{padding-left:16px;padding-right:16px}.cf-s button{width:36px;font-size:1.75rem}}
+</style>
+<script>
+(function(){
+  const $ = i => document.getElementById(i), N = v => String(v || '').trim().toLowerCase();
+  const RATE = [['teacher','Mr. Mohamed’s explanation'],['sessions','Live sessions'],['assistant','Your assistant'],['homework','Homework'],['mocks','Mocks and exams'],['materials','PDFs and recordings'],['website','The website and app'],['course','The course overall']];
+  const LAB = ['','Poor','Not great','OK','Good','Excellent'];
+  const call = async (fn, body) => { const r = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }, body: JSON.stringify(body) }); if(!r.ok) throw new Error(fn + ' ' + r.status); return r.json(); };
+  // Lessons are the skill sets of the student's own course, in groups that are easy to scan.
+  const GROUPS = [['Geometry', /geom|circle|angle|trig|proof|translation|transformation/i], ['Statistics and probability', /mean|median|mode|deviation|statistic|scatter|plot|probab|survey|venn|chart|reading data|best fit/i], ['Quadratics', /quadratic|factor/i], ['Word problems and percent', /word|percent|ratio|rate|interest|speed|conversion|age |chain/i], ['Functions and graphs', /function|graph|asymptote|sequence|expon|story/i], ['Linear and absolute', /linear|slope|absolute|system|inequal|solution/i], ['Other lessons', /./]];
+  let box = null, step = 0, rate = {}, pick = new Set(), words = '', all = [], weak = [], q = '', fails = 0, mine = '';
+  const hashOf = async s => { if(s.passwordHash) return s.passwordHash; const r = await getStudent(s.username); return (r && r.passwordHash) || ''; };
+  const draftKey = () => 'mi-cf:' + mine;
+  const keep = () => { try{ localStorage.setItem(draftKey(), JSON.stringify({ rate, pick: [...pick], words })); }catch(e){} };
+
+  function chips(){
+    const hit = all.filter(l => !q || N(l).includes(N(q))), used = new Set(), b = l => `<button type="button" data-l="${esc(l)}" aria-pressed="${pick.has(l)}">${esc(l)}</button>`;
+    let h = ''; const w = weak.filter(l => hit.includes(l)); if(w.length){ h += `<div class="cf-h w">You lost marks here in your exams</div><div class="cf-c">${w.map(b).join('')}</div>`; w.forEach(l => used.add(l)); }
+    GROUPS.forEach(([t, re]) => { const l = hit.filter(x => !used.has(x) && re.test(x)); l.forEach(x => used.add(x)); if(l.length) h += `<div class="cf-h">${t}</div><div class="cf-c">${l.map(b).join('')}</div>`; });
+    return h || '<p class="cf-h">No lesson with this name.</p>';
+  }
+  function draw(keepScroll){
+    const T = [['Rate your course', 'Tap the stars for each one.'], ['Which lessons don’t you know?', 'Tap every lesson you still find hard.'], ['Tell us what you think', 'Mr. Mohamed Ibrahim reads every comment.']][step], m = box.querySelector('.cf-m'), y = m ? m.scrollTop : 0;
+    box.innerHTML = `<div class="cf-b"><div class="cf-t"><h3 id="cfT">${T[0]}</h3><p>${T[1]}</p><div class="cf-g" aria-label="Step ${step + 1} of 3">${[0, 1, 2].map(i => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div></div><div class="cf-m">${
+      step === 0 ? RATE.map(([k, t]) => `<div class="cf-r" data-k="${k}"><b>${t}</b><div class="cf-s" role="radiogroup" aria-label="${t}">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}" role="radio" aria-checked="${rate[k] === n}" class="${rate[k] >= n ? 'on' : ''}" aria-label="${n} of 5, ${LAB[n]}">★</button>`).join('')}</div><button type="button" class="cf-n ${rate[k] === 0 ? 'on' : ''}" data-none>${rate[k] === 0 ? '✓ I didn’t use this' : rate[k] ? LAB[rate[k]] : 'I didn’t use this'}</button></div>`).join('')
+      : step === 1 ? `<input class="cf-q" type="search" placeholder="Search for a lesson" aria-label="Search for a lesson" value="${esc(q)}"><div id="cfL">${chips()}</div>`
+      : `<label class="cf-l" for="cfW">What is good, and what should we change?</label><textarea id="cfW" maxlength="2000" placeholder="You can write in Arabic or English">${esc(words)}</textarea>`}</div>
+      <div class="cf-f"><p role="status"></p><div>${step ? '<button type="button" class="btn btn-ghost" data-go="-1">Back</button>' : ''}<button type="button" class="btn btn-primary" data-go="1">${step === 2 ? 'Send feedback' : 'Next'}</button></div></div></div>`;
+    if(keepScroll) box.querySelector('.cf-m').scrollTop = y; hint();
+  }
+  function hint(t, err){
+    const p = box.querySelector('.cf-f p'); p.className = err ? 'err' : '';
+    const left = RATE.filter(r => rate[r[0]] === undefined).length;
+    p.textContent = t || (step === 0 ? (left ? `${left} left to rate` : 'All done. Press Next.') : step === 1 ? (pick.size ? `${pick.size} lesson${pick.size > 1 ? 's' : ''} chosen` : 'If you know everything, press Next.') : '');
+  }
+  async function go(d){
+    if(d < 0){ step--; q = ''; return draw(); }
+    if(step === 0){ const miss = RATE.find(r => rate[r[0]] === undefined); if(miss){ const r = box.querySelector(`[data-k=${miss[0]}]`); r.classList.add('miss'); r.scrollIntoView({ block: 'center' }); return hint(`Please rate “${miss[1]}”.`, true); } step = 1; return draw(); }
+    if(step === 1){ step = 2; q = ''; draw(); return; }
+    if(words.trim().length < 3){ hint('Please write a short comment first.', true); return $('cfW').focus(); }
+    const b = box.querySelector('[data-go="1"]'); b.disabled = true; b.textContent = 'Sending…';
+    try{
+      const ok = await Promise.race([call('course_feedback_send', { p_username: currentStudent.username, p_hash: await hashOf(currentStudent), p_ratings: rate, p_lessons: [...pick], p_comment: words.trim() }), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 15000))]);
+      if(ok !== true) throw new Error('not saved');
+      try{ localStorage.removeItem(draftKey()); }catch(e){}
+      box.querySelector('.cf-b').innerHTML = '<div class="cf-t" style="text-align:center;padding:40px 24px"><h3>Thank you!</h3><p>Your feedback was sent to Mr. Mohamed Ibrahim.</p></div><div class="cf-f" style="border:0"><div><button type="button" class="btn btn-primary" data-x>Continue</button></div></div>'; box.querySelector('[data-x]').focus();
+    }catch(e){ console.warn('course feedback', e); fails++; b.disabled = false; b.textContent = 'Send feedback'; hint('Could not send. Check your internet and press Send again.', true); if(fails > 1 && !box.querySelector('[data-x]')) b.insertAdjacentHTML('beforebegin', '<button type="button" class="btn btn-ghost" data-x>Later</button>'); }
+  }
+  const close = () => { if(box){ box.remove(); box = null; document.body.style.overflow = ''; } };
+  async function open(){
+    const [skills, idx] = await Promise.all([fetchSkillsIndex(), window.__weekly ? Promise.all([fetchMyAttemptsIndex(), fetchMyHomeworkIndex(), fetchExamsIndex()]).catch(() => null) : null]);
+    if(!currentStudent || box) return;
+    const c = currentStudent.course, seen = {}; skills.filter(k => { const l = getSkillCourses(k); return !l.length || l.includes(c); }).forEach(k => { const n = String(k.skill || '').trim(); if(n && !seen[N(n)]) seen[N(n)] = n; });
+    all = Object.values(seen).sort((a, b) => N(a).localeCompare(N(b))); weak = [];
+    if(idx) try{ const W = window.__weekly, d = W.build(currentStudent.username, c, idx[0], idx[1], idx[2], skills); weak = W.pick(d, W.weekStart(new Date())).list.map(x => seen[x.k]).filter(Boolean); }catch(e){}
+    mine = N(currentStudent.username) + '|' + c; step = 0; rate = {}; pick = new Set(); words = ''; q = ''; fails = 0;
+    try{ const s = JSON.parse(localStorage.getItem(draftKey()) || 'null'); if(s){ rate = s.rate || {}; pick = new Set((s.pick || []).filter(l => all.includes(l))); words = s.words || ''; } }catch(e){}
+    box = document.createElement('div'); box.className = 'cf-o'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'cfT');
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if(!b) return;
+      if(b.dataset.x !== undefined) return close(); if(b.dataset.go) return go(+b.dataset.go);
+      if(b.dataset.l !== undefined){ const l = b.dataset.l; pick.has(l) ? pick.delete(l) : pick.add(l); b.setAttribute('aria-pressed', pick.has(l)); keep(); return hint(); }
+      const r = b.closest('.cf-r'); if(r){ rate[r.dataset.k] = b.dataset.n ? +b.dataset.n : 0; keep(); draw(true); const f = box.querySelector(`[data-k=${r.dataset.k}] ${b.dataset.n ? `[data-n="${b.dataset.n}"]` : '[data-none]'}`); if(f) f.focus({ preventScroll: true }); }
+    });
+    box.addEventListener('input', e => { if(e.target.id === 'cfW'){ words = e.target.value; keep(); hint(); } else if(e.target.classList.contains('cf-q')){ q = e.target.value; $('cfL').innerHTML = chips(); } });
+    document.body.appendChild(box); document.body.style.overflow = 'hidden'; draw();
+  }
+  // Waits for any other window or a running exam to finish, then asks. Asked again on every visit until it is sent.
+  const busy = () => [...document.querySelectorAll('.modal-overlay.open,.sf-overlay.open,.ep-ov,.ep-pad,.pdfv,.blank-check,.wk-day,[role=dialog]')].some(m => { const c = getComputedStyle(m); return m.offsetHeight > 0 && c.visibility !== 'hidden' && c.opacity !== '0' && c.pointerEvents !== 'none'; });
+  let due = '', timer = 0;
+  async function ask(){
+    const s = currentStudent; if(!s) return; const u = N(s.username);
+    try{ if(await call('course_feedback_ask', { p_username: s.username, p_hash: await hashOf(s) }) !== true) return; }catch(e){ return; }
+    due = u; clearInterval(timer); window.__cfDue = true;
+    timer = setInterval(() => { if(!currentStudent || N(currentStudent.username) !== due){ clearInterval(timer); window.__cfDue = false; return; } if(document.hidden || busy()) return; clearInterval(timer); window.__cfDue = false; open().catch(e => console.warn('course feedback', e)); }, 1200);
+  }
+  const was = window.applySignedInState; let last = '';
+  window.applySignedInState = function(...a){ const r = was.apply(this, a), u = currentStudent ? N(currentStudent.username) : ''; if(!u){ close(); last = ''; } else if(u !== last){ last = u; setTimeout(ask, 1500); } return r; };
+  setTimeout(() => { if(currentStudent && !last){ last = N(currentStudent.username); ask(); } }, 2500);
+
+  // ---- Admin page
+  let rows = [], course = '', view = 'sum', openK = null;
+  const tone = v => v >= 4 ? '#2fa46c' : v >= 3 ? '#f5a524' : '#e5484d', avg = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+  async function load(){ const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('admin|' + ADMIN_PASSCODE)))].map(x => x.toString(16).padStart(2, '0')).join(''); const j = await call('course_feedback_admin', { p_hash: h }); if(!Array.isArray(j)) throw new Error('not allowed'); rows = j; }
+  const scores = r => RATE.map(k => r.ratings[k[0]]).filter(v => v > 0);
+  function paint(){
+    const cs = [...new Set(rows.map(r => r.course))].filter(Boolean).sort(), L = rows.filter(r => !course || r.course === course), A = L.filter(r => r.at).sort((a, b) => String(b.at).localeCompare(a.at)), W = L.filter(r => !r.at && r.due), total = avg(A.flatMap(scores)), les = {};
+    A.forEach(r => (r.lessons || []).forEach(l => (les[l] = les[l] || []).push(r.username))); const top = Object.entries(les).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+    const names = l => l.slice().sort((a, b) => a.localeCompare(b)).map(u => `<span>${esc(u)}</span>`).join('');
+    let h = cs.length > 1 ? `<div class="mk-ch"><button type="button" data-c="" class="${course ? '' : 'on'}">All courses</button>${cs.map(c => `<button type="button" data-c="${esc(c)}" class="${c === course ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : '';
+    h += `<div class="mk-t"><div><b>${A.length}</b><span>Sent feedback</span></div><div><b>${W.length}</b><span>Not yet</span></div><div><b style="color:${total ? tone(total) : ''}">${total ? total.toFixed(1) : '–'}</b><span>Average of 5</span></div><div><b>${top.length}</b><span>Lessons they don’t know</span></div></div>
+      <div class="mk-ch">${[['sum', 'Ratings'], ['les', 'Lessons'], ['com', 'Comments'], ['not', `Not yet (${W.length})`]].map(v => `<button type="button" data-v="${v[0]}" class="${v[0] === view ? 'on' : ''}">${v[1]}</button>`).join('')}</div>`;
+    if(view === 'not') h += W.length ? `<div class="cf-card"><h4>These students didn’t send it yet</h4><div class="mk-n">${names(W.map(r => r.username))}</div></div>` : '<div class="mk-e">Everyone sent it.</div>';
+    else if(!A.length) h += '<div class="mk-e">No feedback yet. Students see the form after they sign in.</div>';
+    else if(view === 'sum') h += `<div class="cf-card"><div class="cf-rate">${RATE.map(([k, t]) => { const l = A.map(r => r.ratings[k]).filter(v => v > 0), a = avg(l), no = A.length - l.length; return { t, l, a, no }; }).sort((x, y) => (x.a || 9) - (y.a || 9)).map(x => `<div><span>${x.t}${x.no ? ` <small style="color:var(--muted)">(${x.no} didn’t use it)</small>` : ''}</span><b style="color:${x.a ? tone(x.a) : 'var(--muted)'}">${x.a ? x.a.toFixed(1) + ' / 5' : '–'}</b><u><i style="width:${x.a ? x.a * 20 : 0}%;background:${x.a ? tone(x.a) : ''}"></i></u></div>`).join('')}</div></div>`;
+    else if(view === 'les') h += top.length ? top.map(([l, u]) => `<div class="mk-r"><button type="button" class="mk-h" data-k="l:${esc(l)}" aria-expanded="${openK === 'l:' + l}"><u>${u.length}</u><span><b>${esc(l)}</b><div class="mk-p"><i style="width:${u.length / top[0][1].length * 100}%;background:var(--signal)"></i></div></span><em><small>${u.length === 1 ? 'student' : 'students'}</small></em></button>${openK === 'l:' + l ? `<div class="mk-b mk-n">${names(u)}</div>` : ''}</div>`).join('') : '<div class="mk-e">Nobody chose a lesson.</div>';
+    else h += A.map(r => { const a = avg(scores(r)); return `<div class="cf-card"><div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:8px"><span><b>${esc(r.username)}</b><br><small style="color:var(--muted)">${esc(r.course)}, ${new Date(r.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></span><b style="color:${a ? tone(a) : ''};white-space:nowrap">${a ? a.toFixed(1) + ' ★' : '–'}</b></div><p class="cf-say" dir="auto">${esc(r.comment)}</p><div class="mk-n">${RATE.filter(k => r.ratings[k[0]] > 0 && r.ratings[k[0]] < 4).map(k => `<span style="color:${tone(r.ratings[k[0]])}">${k[1]}: ${r.ratings[k[0]]}/5</span>`).join('')}${(r.lessons || []).map(l => `<span>${esc(l)}</span>`).join('')}</div></div>`; }).join('');
+    $('cfBody').innerHTML = h;
+  }
+  async function show(){ if(!rows.length) $('cfBody').innerHTML = '<div class="mk-e">Loading…</div>'; try{ await load(); paint(); }catch(e){ console.warn(e); $('cfBody').innerHTML = '<div class="mk-e">Could not load the feedback. Check your internet and open the page again.</div>'; } }
+  $('cfBody').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; const d = b.dataset; if(d.c !== undefined) course = d.c; else if(d.v) view = d.v; else if(d.k) openK = openK === d.k ? null : d.k; paint(); });
+  document.querySelector('.admin-tab[data-tab="courseFeedbackPanel"]').addEventListener('click', show);
+})();
+</script>
+
+<!-- ============ ADMIN: WHO PAID (one tap) ============ -->
+<style>
+.py-s{width:100%;box-sizing:border-box;margin:0 0 12px;padding:13px 15px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:1rem}
+.py-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:16px;padding:13px 16px;margin:0 0 10px}.py-r b{overflow-wrap:anywhere}.py-r small{display:block;color:var(--muted);font-size:.84rem;margin-top:3px;line-height:1.45}
+.py-r .btn{min-height:46px;padding:10px 18px;font-size:.92rem;white-space:nowrap}.py-ok{display:flex;gap:10px;align-items:center;font-weight:700;color:#2fa46c}.py-ok button{border:0;background:none;color:var(--muted);font:inherit;font-weight:500;font-size:.84rem;text-decoration:underline;text-underline-offset:3px;min-height:44px;cursor:pointer}
+.py-m{position:fixed;inset:0;z-index:99999;background:rgba(6,10,18,.66);display:grid;place-items:center;padding:16px}.py-m>div{width:min(440px,100%);box-sizing:border-box;max-height:calc(100dvh - 32px);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:20px}.py-m h3{margin:0 0 4px;font-size:1.2rem;overflow-wrap:anywhere}.py-m p{margin:0 0 14px;color:var(--muted);font-size:.9rem}.py-m label{display:block;font-weight:600;font-size:.9rem;margin:12px 0 0}
+.py-m input{width:100%;box-sizing:border-box;margin-top:6px;padding:13px 14px;border-radius:13px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font:inherit;font-size:1.05rem}.py-m .mk-ch{margin:8px 0 0}.py-f{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:18px}.py-f .btn{min-height:50px}.py-e{color:var(--ember);font-weight:600;font-size:.88rem;min-height:1.2em;margin-top:10px}
+#pyMore{margin:26px 0 0}#pyMore>summary{cursor:pointer;font-weight:700;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:16px}
+@media(max-width:620px){.py-r{grid-template-columns:minmax(0,1fr)}.py-r .btn{width:100%}}
+</style>
+<script>
+(function(){
+  const $ = i => document.getElementById(i), N = v => String(v || '').trim().toLowerCase(), P = $('paymentsPanel'), egp = n => Math.round(n).toLocaleString('en-US') + ' EGP';
+  let rows = [], view = 'no', course = '', find = '', collected = 0;
+  // The quick list first; the older forms stay below it.
+  const top = document.createElement('div'); top.innerHTML = '<div class="admin-note">Mark who paid. Choose a student, press the button, and the money is added to your totals and to the student’s page.</div><input class="py-s" id="pyFind" type="search" placeholder="Search for a student" aria-label="Search for a student"><div id="pyBody"></div>';
+  const more = document.createElement('details'); more.id = 'pyMore'; more.innerHTML = '<summary>Payment numbers, screenshots, installments and all payments</summary>';
+  while(P.firstChild) more.appendChild(P.firstChild); P.append(top, more);
+  const sumW = $('paymentSummaryWrap'); sumW.hidden = true; if(sumW.previousElementSibling) sumW.previousElementSibling.hidden = true;
+  async function load(){
+    const [pay, st, cs] = await Promise.all([fetchAllPayments(), fetchStudentsForCurrentAdmin(), fetchAllCourses()]), fee = {};
+    cs.forEach(c => { if(typeof c.fee === 'number') fee[c.name] = c.fee; });
+    rows = st.filter(s => s.status === 'approved').map(s => { const f = typeof s.fee === 'number' ? s.fee : fee[s.course], m = summarizePaymentsForStudent(pay, s.username, f), my = pay.filter(p => !p._index && N(p.username) === N(s.username));
+      const pend = my.filter(p => p.status === 'pending'), last = my.filter(p => p.status === 'confirmed').sort((a, b) => String(b.ts).localeCompare(String(a.ts)))[0];
+      return { u: s.username, c: s.course || '', f, paid: m.paid, left: m.owed, pend, last, s: f === 0 ? 'free' : typeof f !== 'number' ? (m.paid ? 'yes' : 'no') : m.paid >= f ? 'yes' : m.paid > 0 ? 'part' : 'no' }; });
+  }
+  const C = { no: '#e5484d', part: '#f5a524', yes: '#2fa46c', free: 'var(--line)' };
+  function draw(){
+    const cs = [...new Set(rows.map(r => r.c))].filter(Boolean).sort(), A = rows.filter(r => !course || r.c === course), n = k => A.filter(r => r.s === k).length, owe = A.reduce((a, r) => a + (r.left || 0), 0), got = A.reduce((a, r) => a + r.paid, 0), wait = A.filter(r => r.pend.length);
+    const day = p => p && p.date ? new Date(p.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+    const L = A.filter(r => find ? N(r.u).includes(N(find)) : view === 'wait' ? r.pend.length : r.s === view).sort((a, b) => a.u.localeCompare(b.u));
+    $('pyBody').innerHTML = `${cs.length > 1 ? `<div class="mk-ch"><button type="button" data-c="" class="${course ? '' : 'on'}">All courses</button>${cs.map(c => `<button type="button" data-c="${esc(c)}" class="${c === course ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : ''}
+      <div class="mk-t"><div><b style="color:#2fa46c">${n('yes')}</b><span>Paid</span></div><div><b style="color:#f5a524">${n('part')}</b><span>Paid part</span></div><div><b style="color:#e5484d">${n('no')}</b><span>Not paid</span></div><div><b>${egp(owe)}</b><span>Still to collect. Collected ${egp(got)}</span></div></div>
+      <div class="mk-ch">${[['no', 'Not paid', n('no')], ['part', 'Paid part', n('part')], ['yes', 'Paid', n('yes')], ...(wait.length ? [['wait', 'Sent a screenshot', wait.length]] : []), ...(n('free') ? [['free', 'Free', n('free')]] : [])].map(v => `<button type="button" data-v="${v[0]}" class="${!find && view === v[0] ? 'on' : ''}">${v[1]} (${v[2]})</button>`).join('')}</div>
+      ${L.length ? L.map(r => { const w = r.pend[0]; return `<div class="py-r" style="--c:${C[r.s]}"><div><b>${esc(r.u)}</b><small>${esc(r.c)}<br>${r.s === 'free' ? 'Free account' : r.s === 'yes' ? `Paid ${egp(r.paid)}${r.last ? `, last payment ${day(r.last)}` : ''}` : r.s === 'part' ? `Paid ${egp(r.paid)} of ${egp(r.f)}. <strong style="color:${C.part}">${egp(r.left)} left</strong>` : typeof r.f === 'number' ? `Fee ${egp(r.f)}` : 'No fee set'}${w ? `<br>Sent a screenshot of ${egp(w.amount || 0)}${/^https:/.test(w.imageUrl || '') ? ` · <a href="${esc(w.imageUrl)}" target="_blank" rel="noopener" style="color:var(--signal)">See it</a>` : ''}` : ''}</small></div>
+        ${w ? `<button type="button" class="btn btn-primary" data-pay="${esc(r.u)}" data-w="1">Confirm ${egp(w.amount || 0)}</button>` : r.s === 'free' ? '' : r.s === 'yes' ? `<div class="py-ok">✓ Paid<button type="button" data-undo="${esc(r.u)}">Undo</button></div>` : `<button type="button" class="btn btn-primary" data-pay="${esc(r.u)}">${r.s === 'part' ? 'Add payment' : 'Mark as paid'}</button>`}</div>`; }).join('') : `<div class="mk-e">${find ? 'No student with this name.' : view === 'no' ? 'Everyone paid something.' : 'No students here.'}</div>`}`;
+  }
+  const again = async u => { invalidateDbCache('payments'); await renderAdminPayments(); try{ await refreshDashboardIfSignedInAs(u); }catch(e){} };
+  function sheet(r, w){
+    const o = document.createElement('div'); let how = ''; o.className = 'py-m'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Payment');
+    const today = new Date(), iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    o.innerHTML = `<div><h3>${esc(r.u)} paid</h3><p>${typeof r.f === 'number' ? `Fee ${egp(r.f)}, paid before ${egp(r.paid)}` : 'No fee set for this student'}</p><label>Amount (EGP)<input type="number" inputmode="numeric" min="1" id="pyA" value="${w ? w.amount || '' : r.left || ''}"></label><label>Date<input type="date" id="pyD" value="${w && w.date ? esc(w.date) : iso}"></label><label>How did they pay?</label><div class="mk-ch">${['Cash', 'InstaPay', 'Vodafone Cash'].map(x => `<button type="button" data-h="${x}" aria-pressed="false">${x}</button>`).join('')}</div><div class="py-e" role="alert"></div><div class="py-f"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button type="button" class="btn btn-primary" data-s>Save payment</button></div></div>`;
+    o.addEventListener('click', async e => {
+      if(e.target === o) return o.remove(); const b = e.target.closest('button'); if(!b) return; if(b.dataset.x !== undefined) return o.remove();
+      if(b.dataset.h){ how = how === b.dataset.h ? '' : b.dataset.h; o.querySelectorAll('[data-h]').forEach(x => { x.classList.toggle('on', x.dataset.h === how); x.setAttribute('aria-pressed', x.dataset.h === how); }); return; }
+      const amount = parseFloat(o.querySelector('#pyA').value), err = o.querySelector('.py-e'); if(!(amount > 0)){ err.textContent = 'Write the amount first.'; return; }
+      b.disabled = true; b.textContent = 'Saving…'; err.textContent = '';
+      const base = w ? { ...w } : { username: r.u, imageUrl: null, readAmount: null, uploadedBy: 'admin', ts: new Date().toISOString() };
+      const ok = await savePayment(w ? w.id : generateId('payment'), { ...base, amount, date: o.querySelector('#pyD').value || iso, note: [w && w.note, how].filter(Boolean).join(' · ') || null, status: 'confirmed', confirmedBy: getCurrentAnswererIdentity() }).catch(() => false);
+      if(!ok){ b.disabled = false; b.textContent = 'Save payment'; err.textContent = 'Could not save. Check your internet and try again.'; return; }
+      o.remove(); await again(r.u);
+    });
+    document.body.appendChild(o);
+  }
+  P.addEventListener('click', async e => {
+    const b = e.target.closest('#pyBody button'); if(!b) return; const d = b.dataset;
+    if(d.c !== undefined){ course = d.c; return draw(); } if(d.v){ view = d.v; find = ''; $('pyFind').value = ''; return draw(); }
+    const r = rows.find(x => x.u === (d.pay || d.undo)); if(!r) return;
+    if(d.pay) return sheet(r, d.w ? r.pend[0] : null);
+    if(r.last && confirm(`Remove the last payment of ${r.u} (${egp(r.last.amount)}, ${r.last.date || ''})?`)){ b.disabled = true; await deletePaymentRecord(r.last.id); await again(r.u); }
+  });
+  $('pyFind').addEventListener('input', e => { find = e.target.value.trim(); draw(); });
+  const old = renderAdminPayments;
+  renderAdminPayments = async function(){ if(!rows.length) $('pyBody').innerHTML = '<div class="mk-e">Loading…</div>'; try{ await load(); draw(); }catch(e){ console.warn(e); $('pyBody').innerHTML = '<div class="mk-e">Could not load the payments. Check your internet and open the page again.</div>'; } return old.apply(this, arguments); };
 })();
 </script>
 </body>
