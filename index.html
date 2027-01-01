@@ -35739,7 +35739,7 @@ html.is-app #assistantDashModal .modal-box > .pn-card{padding:14px;margin:0 0 16
     if(btn){ btn.disabled = false; btn.textContent = old; }
     card(); row();
   }
-  const ABOUT = { student: 'Sessions, new recordings, homework and answers.', admin: 'New registrations and payments.', coordinator: 'Attendance to take and students who are stuck.', academic: 'When one of your students asks a question.' };
+  const ABOUT = { student: 'Sessions, private chat, recordings, homework and answers.', admin: 'New registrations and payments.', coordinator: 'Attendance to take, students who are stuck and private sessions.', academic: 'Questions from your students and private sessions.' };
   function card(){
     document.querySelectorAll('.pn-card').forEach(x => x.remove());
     const m = me(), hide = 'mi-push-hide' + (m && m.kind !== 'student' ? '-' + m.kind : '');
@@ -37130,7 +37130,7 @@ html.is-app[data-stp]:not([data-stp="today"]) #coordDesk .ps-home,html.is-app[da
   let who = '';
   async function quiet(){
     if(document.hidden) return; try{
-      if(currentStudent && !currentAssistantAccount && !currentAdminRole){ const u = N(currentStudent.username); if(u !== who){ who = u; S.reset(); tab.style.display = 'none'; ov.hidden = true; } if(!$('psStudent').offsetHeight) badge('student', await call('student', 'list')); }
+      if(currentStudent && !currentAssistantAccount && !currentAdminRole){ const u = N(currentStudent.username); if(u !== who){ who = u; S.reset(); tab.style.display = 'none'; ov.hidden = true; if($('psStudent').offsetParent){ tab.style.display = ''; S.show(); } } if(!$('psStudent').offsetHeight) badge('student', await call('student', 'list')); }
       else if(currentAssistantAccount && over.hidden) badge('assistant', await call('assistant', 'list'));
       else if(!currentStudent){ who = ''; tab.style.display = 'none'; ov.hidden = true; }
     }catch(e){ console.warn('private sessions', e); }
